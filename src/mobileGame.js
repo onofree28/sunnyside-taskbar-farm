@@ -152,6 +152,10 @@ export class MobileFarmGame {
     this.centerCamera();
   }
 
+  getMinZoom() {
+    return Math.max(0.85, this.viewW / WORLD_W, this.viewH / WORLD_H);
+  }
+
   resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.viewW = window.innerWidth;
@@ -162,12 +166,14 @@ export class MobileFarmGame {
     this.canvas.style.height = `${this.viewH}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.ctx.imageSmoothingEnabled = false;
+    const minZ = this.getMinZoom();
+    if (this.zoom < minZ) this.zoom = minZ;
     this.clampCamera();
   }
 
   centerCamera() {
-    // Center around the heart of the farm (field + house + pasture)
-    const focusX = 470;
+    this.zoom = Math.max(1.05, this.getMinZoom());
+    const focusX = 485;
     const focusY = 415;
     this.camX = focusX - this.viewW / (2 * this.zoom);
     this.camY = focusY - this.viewH / (2 * this.zoom);
@@ -177,16 +183,8 @@ export class MobileFarmGame {
   clampCamera() {
     const visibleW = this.viewW / this.zoom;
     const visibleH = this.viewH / this.zoom;
-    if (visibleW >= WORLD_W) {
-      this.camX = (WORLD_W - visibleW) / 2;
-    } else {
-      this.camX = Math.max(0, Math.min(WORLD_W - visibleW, this.camX));
-    }
-    if (visibleH >= WORLD_H) {
-      this.camY = (WORLD_H - visibleH) / 2;
-    } else {
-      this.camY = Math.max(0, Math.min(WORLD_H - visibleH, this.camY));
-    }
+    this.camX = Math.max(0, Math.min(Math.max(0, WORLD_W - visibleW), this.camX));
+    this.camY = Math.max(0, Math.min(Math.max(0, WORLD_H - visibleH), this.camY));
   }
 
   panCamera(dxScreen, dyScreen) {
@@ -196,7 +194,8 @@ export class MobileFarmGame {
   }
 
   setZoom(nextZoom, pivotScreenX = this.viewW / 2, pivotScreenY = this.viewH / 2) {
-    const clamped = Math.max(0.7, Math.min(1.65, nextZoom));
+    const minZ = this.getMinZoom();
+    const clamped = Math.max(minZ, Math.min(Math.max(1.75, minZ + 0.6), nextZoom));
     const worldBeforeX = this.camX + pivotScreenX / this.zoom;
     const worldBeforeY = this.camY + pivotScreenY / this.zoom;
     this.zoom = clamped;
@@ -1441,7 +1440,7 @@ export class MobileFarmGame {
     else if (season.id === 'winter') { meadow = '#dcecf4'; meadowDark = '#c5dce8'; }
     else if (season.id === 'summer') { meadow = '#87c95c'; meadowDark = '#74b54a'; }
 
-    ctx.fillStyle = meadowDark;
+    ctx.fillStyle = meadow;
     ctx.fillRect(0, 0, this.viewW, this.viewH);
 
     ctx.save();
@@ -1601,10 +1600,10 @@ export class MobileFarmGame {
     renderList.sort((a, b) => a.y - b.y);
     for (const item of renderList) item.draw();
 
-    // 8. Flying Birds, Weather VFX, Particles, Floating Texts
+    // 8. Flying Birds (high altitude with ground shadow far below, cropping built-in ground shadow), Weather VFX, Particles, Floating Texts
     const birdImg = assets.get('animal_bird');
     for (const b of this.birds) {
-      drawStripFrame(ctx, birdImg, b.animTime * 8, 4, b.x, b.y, 1.8, b.vx > 0);
+      this.drawFlyingBird(ctx, birdImg, b);
     }
 
     this.drawWeatherVfx(ctx);
@@ -1630,16 +1629,19 @@ export class MobileFarmGame {
     ctx.beginPath();
     // Main horizontal village road
     ctx.moveTo(150, 275);
-    ctx.lineTo(730, 275);
+    ctx.lineTo(725, 275);
     // Branch down to pasture
-    ctx.moveTo(240, 275);
-    ctx.lineTo(240, 445);
-    // Branch down to crop field & south gate
-    ctx.moveTo(475, 275);
-    ctx.lineTo(475, 690);
-    // Branch to pond pier
-    ctx.moveTo(645, 422);
+    ctx.moveTo(235, 275);
+    ctx.lineTo(235, 445);
+    // Road around the east side of the field down to pond pier
+    ctx.moveTo(672, 275);
+    ctx.lineTo(672, 422);
     ctx.lineTo(735, 422);
+    // Path to south meadow around field bottom
+    ctx.moveTo(475, 275);
+    ctx.lineTo(475, 330);
+    ctx.moveTo(475, 595);
+    ctx.lineTo(475, 690);
     ctx.stroke();
 
     ctx.strokeStyle = '#e6c896';
@@ -1878,14 +1880,15 @@ export class MobileFarmGame {
     const f = this.fisher;
     const cfg = HUMAN_ANIMS[f.anim] || HUMAN_ANIMS.waiting;
     const frame = f.animTime * cfg.fps;
-    drawStripFrame(ctx, assets.get(`human_base_${f.anim}`), frame, cfg.frames, fx, fy + 34, 1.95, false);
-    drawStripFrame(ctx, assets.get(`human_mophair_${f.anim}`), frame, cfg.frames, fx, fy + 34, 1.95, false);
-    drawStripFrame(ctx, assets.get(`human_tools_${f.anim}`), frame, cfg.frames, fx, fy + 34, 1.95, false);
+    const drawY = fy + 22 * 1.95;
+    drawStripFrame(ctx, assets.get(`human_base_${f.anim}`), frame, cfg.frames, fx, drawY, 1.95, false);
+    drawStripFrame(ctx, assets.get(`human_mophair_${f.anim}`), frame, cfg.frames, fx, drawY, 1.95, false);
+    drawStripFrame(ctx, assets.get(`human_tools_${f.anim}`), frame, cfg.frames, fx, drawY, 1.95, false);
     if (f.biteBonusWindow) {
       const alert = assets.get('expr_alerted');
       if (alert) {
         const bob = Math.sin(this.time * 14) * 2.5;
-        ctx.drawImage(alert, Math.round(fx - alert.width), Math.round(fy - 50 + bob), alert.width * 2, alert.height * 2);
+        ctx.drawImage(alert, Math.round(fx - alert.width), Math.round(fy - 44 + bob), alert.width * 2, alert.height * 2);
       }
     }
   }
@@ -1893,12 +1896,14 @@ export class MobileFarmGame {
   drawHuman(ctx, x, y, anim, animTime, hair, facingLeft, scale, carryingCrop, expression) {
     const cfg = HUMAN_ANIMS[anim] || HUMAN_ANIMS.idle;
     const frame = animTime * cfg.fps;
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    // Feet in the 96x64 strip sit 22px above frame bottom; drawY = y + 22*scale places feet directly on y
+    const drawY = y + 22 * scale;
+
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
     ctx.beginPath();
-    ctx.ellipse(x, y + 2, 10, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y + 1, 9, 3.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    const drawY = y + 36;
     drawStripFrame(ctx, assets.get(`human_base_${anim}`), frame, cfg.frames, x, drawY, scale, facingLeft);
     drawStripFrame(ctx, assets.get(`human_${hair}_${anim}`), frame, cfg.frames, x, drawY, scale, facingLeft);
     drawStripFrame(ctx, assets.get(`human_tools_${anim}`), frame, cfg.frames, x, drawY, scale, facingLeft);
@@ -1907,13 +1912,49 @@ export class MobileFarmGame {
       const icon = assets.get(`crop_${carryingCrop}_5`);
       if (icon) {
         const s = 1.9;
-        ctx.drawImage(icon, Math.round(x - (icon.width * s) / 2), Math.round(y - 46 + Math.sin(this.time * 10) * 1.5), Math.round(icon.width * s), Math.round(icon.height * s));
+        ctx.drawImage(icon, Math.round(x - (icon.width * s) / 2), Math.round(y - 38 + Math.sin(this.time * 10) * 1.5), Math.round(icon.width * s), Math.round(icon.height * s));
       }
     }
     if (expression) {
       const exprImg = assets.get(expression);
-      if (exprImg) ctx.drawImage(exprImg, Math.round(x - exprImg.width), Math.round(y - 52), exprImg.width * 2, exprImg.height * 2);
+      if (exprImg) ctx.drawImage(exprImg, Math.round(x - exprImg.width), Math.round(y - 44), exprImg.width * 2, exprImg.height * 2);
     }
+  }
+
+  drawFlyingBird(ctx, img, b) {
+    if (!img) return;
+    const totalFrames = 4;
+    const fw = img.width / totalFrames;
+    // Crop bottom 3px of built-in ground shadow from the 16px frame so bird looks truly airborne
+    const cropH = Math.max(1, img.height - 3);
+    const fi = Math.floor(b.animTime * 9) % totalFrames;
+    const scale = 1.75;
+    const dw = fw * scale;
+    const dh = cropH * scale;
+    const hover = Math.sin(this.time * 8 + b.x * 0.04) * 5;
+
+    // Ground shadow cast far below to convey flying height
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(b.x, b.y + 42, 8, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(Math.round(b.x), Math.round(b.y + hover));
+    if (b.vx > 0) ctx.scale(-1, 1);
+    ctx.rotate(-0.12);
+    ctx.drawImage(
+      img,
+      Math.floor(fi * fw),
+      0,
+      Math.floor(fw),
+      cropH,
+      Math.round(-dw / 2),
+      Math.round(-dh / 2),
+      Math.round(dw),
+      Math.round(dh)
+    );
+    ctx.restore();
   }
 
   drawVisitor(ctx, v) {
@@ -1929,7 +1970,11 @@ export class MobileFarmGame {
       ctx.arc(v.x, v.y - 14, 32, 0, Math.PI * 2);
       ctx.fill();
     }
-    drawStripFrame(ctx, img, v.animTime * cfg.fps, cfg.frames, v.x, v.y + (v.isBoss ? 46 : 36), v.scale, v.facingLeft);
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath();
+    ctx.ellipse(v.x, v.y + 1, v.isBoss ? 14 : 9, v.isBoss ? 5 : 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    drawStripFrame(ctx, img, v.animTime * cfg.fps, cfg.frames, v.x, v.y + 22 * v.scale, v.scale, v.facingLeft);
     if (v.state !== 'flee') {
       const bw = v.isBoss ? 46 : 30;
       const bh = v.isBoss ? 6 : 4;
