@@ -127,8 +127,7 @@ const TREE_STUMPS = [
   { x: 878, y: 162 },
   { x: 1165, y: 242 },
   { x: 105, y: 518 },
-  { x: 745, y: 760 },
-  { x: 1085, y: 745 }
+  { x: 745, y: 760 }
 ];
 
 const MEADOW_FLOWERS = Array.from({ length: 44 }, (_, i) => ({
@@ -148,12 +147,12 @@ function markDirtRect(c0, r0, w, h) {
     }
   }
 }
-markDirtRect(4, 8, 27, 2);   // Main east-west village road (r8..r9)
+markDirtRect(4, 8, 29, 2);   // Main east-west village road reaching Bosque do Lenhador (c4..c32, r8..r9)
 markDirtRect(6, 10, 2, 1);   // Spur straight into Galinheiro gate (c6..c7 -> r11)
 markDirtRect(12, 10, 2, 11); // West-center north-south avenue (c12..c13, r10..r20)
 markDirtRect(6, 17, 6, 1);   // Branch toward Pasto das Vacas (c6..c11, r17)
 markDirtRect(6, 18, 2, 1);   // Spur straight into Pasto das Vacas gate (c6..c7 -> r19)
-markDirtRect(12, 19, 17, 2); // South avenue (c12..c28, r19..r20)
+markDirtRect(12, 19, 21, 2); // South avenue connecting all the way into Pedreira / Mina (c12..c32, r19..r20)
 markDirtRect(17, 21, 2, 1);  // Spur straight into Aprisco das Ovelhas gate (c17..c18 -> r22)
 markDirtRect(27, 21, 2, 1);  // Spur straight into Curral dos Porcos gate (c27..c28 -> r22)
 markDirtRect(29, 10, 2, 5);  // East path down toward Pond (c29..c30, r10..r14)
@@ -3099,15 +3098,16 @@ export class MobileFarmGame {
     const ts = assets.get('tileset');
     if (ts) {
       const T = 32;
+      // Draw clean vertical side rails (40, 3) first so horizontal top/bottom rails cap the corners neatly!
+      for (let py = y; py < y + h - 8; py += T) {
+        this.drawTile(ctx, 40, 3, x - 16, py - 10);
+        this.drawTile(ctx, 40, 3, x + w - 16, py - 10);
+      }
       for (let px = x; px < x + w - 12; px += T) {
         if (gateX === null || Math.abs(px + 16 - gateX) >= gateW / 2) {
           this.drawTile(ctx, 39, 2, px, y - 16);
         }
         this.drawTile(ctx, 39, 2, px, y + h - 16);
-      }
-      for (let py = y; py < y + h - 12; py += T) {
-        this.drawTile(ctx, 40, 2, x - 14, py - 8);
-        this.drawTile(ctx, 40, 2, x + w - 18, py - 8);
       }
     }
   }
@@ -3331,14 +3331,18 @@ export class MobileFarmGame {
   drawQuarryDecor(ctx, season) {
     const ts = this.getSeasonalTileset(season ? season.id : 'spring');
     if (!ts) return;
-    // Gravel quarry floor patch (SE below lake)
+    // Gravel quarry floor pad connected directly to the south avenue entrance
     ctx.fillStyle = season.id === 'winter' ? 'rgba(182, 196, 208, 0.45)' : 'rgba(130, 126, 122, 0.28)';
     ctx.beginPath();
-    ctx.roundRect(1038, 608, 276, 198, 22);
+    ctx.roundRect(1048, 604, 272, 204, 20);
     ctx.fill();
-    // Official Sunnyside mine railway tracks (45..47, 7..8) & minecart (44, 7)!
-    this.drawTile(ctx, 45, 7, 1110, 682, 3, 2, 2, ts);
-    this.drawTile(ctx, 44, 7, 1126, 680, 1, 1, 2, ts);
+
+    // Clean, continuous horizontal railway track (47, 7) with minecart (44, 7) seated squarely on the rails!
+    const railY = 690;
+    for (let i = 0; i < 5; i++) {
+      this.drawTile(ctx, 47, 7, 1088 + i * 32, railY, 1, 1, 2, ts);
+    }
+    this.drawTile(ctx, 44, 7, 1152, railY - 8, 1, 1, 2, ts);
   }
 
   drawWoodNode(ctx, n, treeFrame, season) {
