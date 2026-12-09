@@ -1,6 +1,6 @@
 {
   "name": "sunnyside-taskbar-farm",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "description": "Cozy Idle Desktop Farm Companion anchored above the Windows taskbar",
   "author": "Sunnyside Farm",
   "main": "main.js",
@@ -11,7 +11,8 @@
     "build:win": "electron-builder --win",
     "build:linux": "electron-builder --linux",
     "build:linux-portable": "electron-builder --linux tar.gz",
-    "build:deb": "node scripts/build-deb.js"
+    "build:deb": "node scripts/build-deb.js",
+    "build:itch-demo": "node scripts/build-itch-demo.js"
   },
   "keywords": [
     "electron",
@@ -41,7 +42,7 @@
       "build/icon.png",
       "Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/**/*",
       "!Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/Sunnyside_World_ExampleScene.png",
-      "!Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/Tileset/**"
+      "!Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/Tileset/spr_tileset_sunnysideworld_forest_32px.png"
     ],
     "win": {
       "icon": "build/icon.ico",
