@@ -216,6 +216,40 @@ export class MobileFarmGame {
     this.crateTosses = [];
     this.crateBounce = 0;
     this.restedBuffTimer = 0;
+
+    // Resource stock (safe for existing saves)
+    this.state.wood = this.state.wood || 0;
+    this.state.stone = this.state.stone || 0;
+
+    // Bosque do Lenhador (NE Grove above the lake — 6 regenerating trees)
+    this.woodNodes = [
+      { id: 0, x: 1038, y: 185, type: 'tree_01', hp: 100, state: 'ready', regenTimer: 0, regenDuration: 28, shake: 0 },
+      { id: 1, x: 1126, y: 170, type: 'tree_02', hp: 100, state: 'ready', regenTimer: 0, regenDuration: 28, shake: 0 },
+      { id: 2, x: 1218, y: 192, type: 'tree_01', hp: 100, state: 'ready', regenTimer: 0, regenDuration: 28, shake: 0 },
+      { id: 3, x: 1072, y: 266, type: 'tree_02', hp: 100, state: 'ready', regenTimer: 0, regenDuration: 28, shake: 0 },
+      { id: 4, x: 1168, y: 262, type: 'tree_01', hp: 100, state: 'ready', regenTimer: 0, regenDuration: 28, shake: 0 },
+      { id: 5, x: 1268, y: 274, type: 'tree_02', hp: 100, state: 'ready', regenTimer: 0, regenDuration: 28, shake: 0 }
+    ];
+
+    // Pedreira / Mina (SE Quarry below the lake — 6 regenerating rock/ore nodes)
+    this.stoneNodes = [
+      { id: 0, x: 1082, y: 660, hp: 100, state: 'ready', regenTimer: 0, regenDuration: 32, isRich: true, shake: 0 },
+      { id: 1, x: 1164, y: 646, hp: 100, state: 'ready', regenTimer: 0, regenDuration: 32, isRich: false, shake: 0 },
+      { id: 2, x: 1248, y: 668, hp: 100, state: 'ready', regenTimer: 0, regenDuration: 32, isRich: false, shake: 0 },
+      { id: 3, x: 1098, y: 748, hp: 100, state: 'ready', regenTimer: 0, regenDuration: 32, isRich: false, shake: 0 },
+      { id: 4, x: 1190, y: 760, hp: 100, state: 'ready', regenTimer: 0, regenDuration: 32, isRich: true, shake: 0 },
+      { id: 5, x: 1276, y: 746, hp: 100, state: 'ready', regenTimer: 0, regenDuration: 32, isRich: false, shake: 0 }
+    ];
+
+    // Dedicated Lumberjack & Miner workers (activated when upgrades are bought)
+    this.lumberjack = {
+      x: 1120, y: 230, facingLeft: false, anim: 'idle', animTime: 0,
+      home: ZONES.cottage1, resting: false, targetNode: null, hitFxTimer: 0
+    };
+    this.miner = {
+      x: 1160, y: 710, facingLeft: false, anim: 'idle', animTime: 0,
+      home: ZONES.cottage2, resting: false, targetNode: null, hitFxTimer: 0
+    };
     this.wasNight = false;
 
     this.market = { hotCropId: null, coldCropId: null, timer: 130 };
@@ -558,11 +592,20 @@ export class MobileFarmGame {
 
   generateQuest() {
     const lvl = this.state.level || 1;
-    const pool = ['harvest', 'drops', 'gold'];
+    const pool = ['harvest', 'drops', 'gold', 'wood', 'stone'];
     if (this.state.upgrades.pond) pool.push('fish');
     if (this.state.settings.goblinEnabled && this.state.difficulty !== 'zen') pool.push('scare');
     const type = pool[Math.floor(Math.random() * pool.length)];
     const rewardMult = (1 + (lvl - 1) * 0.35) * this.getDifficulty().rewardMult;
+
+    if (type === 'wood') {
+      const target = 8 + Math.min(24, lvl * 2);
+      return { type, title: `Colete ${target} Lenha no Bosque`, progress: 0, target, rewardGold: Math.round(70 * rewardMult), rewardXp: Math.round(32 * rewardMult) };
+    }
+    if (type === 'stone') {
+      const target = 8 + Math.min(24, lvl * 2);
+      return { type, title: `Minere ${target} Pedra na Pedreira`, progress: 0, target, rewardGold: Math.round(80 * rewardMult), rewardXp: Math.round(36 * rewardMult) };
+    }
 
     if (type === 'harvest') {
       const target = 6 + Math.min(18, lvl * 2);
@@ -748,14 +791,27 @@ export class MobileFarmGame {
     return true;
   }
 
+  getUpgradeMaterialCost(def, curLevel) {
+    const scale = 1 + curLevel * 0.7;
+    return {
+      wood: def.woodCost ? Math.round(def.woodCost * scale) : 0,
+      stone: def.stoneCost ? Math.round(def.stoneCost * scale) : 0
+    };
+  }
+
   buyUpgrade(upgradeId) {
     const def = UPGRADE_DEFS.find((u) => u.id === upgradeId);
     if (!def) return false;
     const cur = this.state.upgrades[upgradeId] || 0;
     if (cur >= def.max) return false;
     const cost = getUpgradeCost(def, cur, this.state.prestigeCount || 0);
+    const mat = this.getUpgradeMaterialCost(def, cur);
     if (this.state.gold < cost) return false;
+    if ((this.state.wood || 0) < mat.wood) return false;
+    if ((this.state.stone || 0) < mat.stone) return false;
     this.state.gold -= cost;
+    this.state.wood = (this.state.wood || 0) - mat.wood;
+    this.state.stone = (this.state.stone || 0) - mat.stone;
     this.state.upgrades[upgradeId] = cur + 1;
     audio.playUpgrade();
     this.syncEntitiesFromState();
@@ -770,10 +826,30 @@ export class MobileFarmGame {
       this.startConstruction('pond', ZONES.pond.x, ZONES.pond.y, 240, 176, 6);
     }
     if (upgradeId === 'guard') this.spawnParticles(this.guard.x, this.guard.y - 16, '#a8dadc', 14);
+    if (upgradeId === 'lumberjack') this.spawnParticles(this.lumberjack.x, this.lumberjack.y - 16, '#c68b59', 14);
+    if (upgradeId === 'miner') this.spawnParticles(this.miner.x, this.miner.y - 16, '#adb5bd', 14);
     if (upgradeId.startsWith('keeper')) {
       const k = this.keepers.find((kp) => kp.zone.keeperUpgrade === upgradeId);
       if (k) this.spawnParticles(k.x, k.y - 16, '#ffd966', 14);
     }
+    this.notifyStateChange();
+    return true;
+  }
+
+  getResourceSellPrice(kind) {
+    const base = kind === 'stone' ? 8 : 6;
+    return Math.max(1, Math.round(base * this.getValueMultiplier()));
+  }
+
+  sellResource(kind, amount = 10) {
+    const key = kind === 'stone' ? 'stone' : 'wood';
+    const have = this.state[key] || 0;
+    const qty = Math.min(have, amount);
+    if (qty <= 0) return false;
+    this.state[key] = have - qty;
+    const total = qty * this.getResourceSellPrice(key);
+    this.addGold(total, ZONES.crate.x, ZONES.crate.y - 28, false);
+    audio.playCoin();
     this.notifyStateChange();
     return true;
   }
@@ -930,6 +1006,8 @@ export class MobileFarmGame {
     this.updatePlots(cdt);
     this.updateWorkers(cdt);
     this.updateCrateTosses(cdt);
+    this.updateResourceNodes(cdt);
+    this.updateGatherers(cdt);
     this.updateKeepers(cdt);
     this.updateGuard(cdt);
     this.updateAnimals(cdt);
@@ -1257,12 +1335,15 @@ export class MobileFarmGame {
             w.expression = 'expr_working';
             w.expressionTimer = 0.5;
             repairTarget.repairing = true;
-            repairTarget.hp = Math.min(100, repairTarget.hp + dt * 20);
+            const hasMat = (this.state.wood || 0) >= 1 || (this.state.stone || 0) >= 1;
+            repairTarget.hp = Math.min(100, repairTarget.hp + dt * (hasMat ? 40 : 20));
             if (Math.random() < dt * 7) {
-              this.spawnParticles(repairTarget.x + (Math.random() - 0.5) * 24, repairTarget.y - 16, '#ffd166', 1);
+              this.spawnParticles(repairTarget.x + (Math.random() - 0.5) * 24, repairTarget.y - 16, hasMat ? '#ffe066' : '#ffd166', 1);
             }
             if (repairTarget.hp >= 100) {
-              this.finishStructureRepair(repairTarget);
+              if ((this.state.wood || 0) >= 1) this.state.wood -= 1;
+              else if ((this.state.stone || 0) >= 1) this.state.stone -= 1;
+              this.finishStructureRepair(repairTarget, hasMat);
               w.state = 'idle';
               w.anim = 'idle';
             }
@@ -1523,6 +1604,32 @@ export class MobileFarmGame {
 
   updateAnimals(dt) {
     const seasonAnimalMult = this.getSeason().animalMult;
+    // Tap-to-chop ready trees in Bosque do Lenhador!
+    for (const n of this.woodNodes) {
+      if (n.state === 'ready' && Math.hypot(x - n.x, y - (n.y - 24)) < 36) {
+        n.hp -= 38;
+        n.shake = 1;
+        this.spawnParticles(n.x, n.y - 20, '#c68b59', 6);
+        audio.playGoblinBonk();
+        this.vibrate(10);
+        if (n.hp <= 0) this.harvestWoodNode(n, true);
+        return true;
+      }
+    }
+
+    // Tap-to-mine ready boulders in Pedreira / Mina!
+    for (const r of this.stoneNodes) {
+      if (r.state === 'ready' && Math.hypot(x - r.x, y - (r.y - 10)) < 34) {
+        r.hp -= 38;
+        r.shake = 1;
+        this.spawnParticles(r.x, r.y - 10, r.isRich ? '#ffe066' : '#adb5bd', 6);
+        audio.playGoblinBonk();
+        this.vibrate(10);
+        if (r.hp <= 0) this.harvestStoneNode(r, true);
+        return true;
+      }
+    }
+
     for (const a of this.animals) {
       a.animTime += dt;
       if (a.loveTimer > 0) a.loveTimer -= dt;
@@ -1672,12 +1779,174 @@ export class MobileFarmGame {
     return unclaimed || null;
   }
 
-  finishStructureRepair(entry) {
+  finishStructureRepair(entry, turbo = false) {
     delete this.damagedStructures[entry.id];
-    this.addXp(14);
+    this.addXp(turbo ? 18 : 14);
     this.spawnParticles(entry.x, entry.y - 18, '#ffe066', 14);
-    this.spawnFloatingText('🔨 Reparado!', entry.x, entry.y - 38, '#a7f3d0');
+    this.spawnFloatingText(turbo ? '⚡ Reparado!' : '🔨 Reparado!', entry.x, entry.y - 38, '#a7f3d0');
     audio.playPlant();
+    this.notifyStateChange();
+  }
+
+  // --- Lumberjack Grove & Quarry / Mine ---
+  harvestWoodNode(node, byPlayer = false) {
+    const lvl = this.state.upgrades.lumberjack || 0;
+    const yieldAmt = (byPlayer ? 2 : 2 + Math.floor(lvl * 0.8));
+    node.hp = 0;
+    node.state = 'stump';
+    node.regenTimer = node.regenDuration;
+    this.state.wood = (this.state.wood || 0) + yieldAmt;
+    this.recordQuestProgress('wood', yieldAmt);
+    this.addXp(byPlayer ? 5 : 4);
+    this.spawnParticles(node.x, node.y - 22, '#c68b59', 10);
+    this.spawnFloatingText(`+${yieldAmt} 🪵`, node.x, node.y - 42, '#f4d3a1');
+    audio.playPlant();
+    this.notifyStateChange();
+  }
+
+  harvestStoneNode(node, byPlayer = false) {
+    const lvl = this.state.upgrades.miner || 0;
+    const yieldAmt = (byPlayer ? 2 : 2 + Math.floor(lvl * 0.8));
+    node.hp = 0;
+    node.state = 'depleted';
+    node.regenTimer = node.regenDuration;
+    this.state.stone = (this.state.stone || 0) + yieldAmt;
+    this.recordQuestProgress('stone', yieldAmt);
+    this.addXp(byPlayer ? 6 : 5);
+    this.spawnParticles(node.x, node.y - 12, '#adb5bd', 10);
+    this.spawnFloatingText(`+${yieldAmt} 🪨`, node.x, node.y - 32, '#dbe4ec');
+
+    // Rare Gold Ore bonus from rich boulders!
+    const goldChance = (node.isRich ? 0.3 : 0.1) + lvl * 0.05;
+    if (Math.random() < goldChance) {
+      const oreGold = Math.round((22 + this.state.level * 12) * this.getValueMultiplier());
+      this.addGold(oreGold, node.x, node.y - 50, true);
+      this.spawnParticles(node.x, node.y - 16, '#ffe066', 12);
+      audio.playGolden();
+    } else {
+      audio.playGoblinBonk();
+    }
+    this.notifyStateChange();
+  }
+
+  updateResourceNodes(dt) {
+    for (const n of this.woodNodes) {
+      if (n.shake > 0) n.shake = Math.max(0, n.shake - dt * 6);
+      if (n.state !== 'ready') {
+        n.regenTimer -= dt;
+        if (n.regenTimer <= 0) {
+          n.state = 'ready';
+          n.hp = 100;
+          this.spawnParticles(n.x, n.y - 16, '#80ed99', 6);
+        } else if (n.regenTimer < n.regenDuration * 0.5) {
+          n.state = 'sapling';
+        }
+      }
+    }
+    for (const r of this.stoneNodes) {
+      if (r.shake > 0) r.shake = Math.max(0, r.shake - dt * 6);
+      if (r.state !== 'ready') {
+        r.regenTimer -= dt;
+        if (r.regenTimer <= 0) {
+          r.state = 'ready';
+          r.hp = 100;
+          this.spawnParticles(r.x, r.y - 10, '#ced4da', 6);
+        }
+      }
+    }
+  }
+
+  updateGatherers(dt) {
+    const restTime = this.isRestTime();
+    const baseSpeed = this.getWorkerSpeed() * 0.92;
+
+    // 1. Lumberjack in the NE Grove
+    const lumLvl = this.state.upgrades.lumberjack || 0;
+    if (lumLvl > 0) {
+      const l = this.lumberjack;
+      l.animTime += dt;
+      if (restTime) {
+        if (!l.resting) {
+          const arrived = this.moveNav(l, l.home.x, l.home.y + 8, baseSpeed, dt, { allowGarden: false });
+          l.anim = arrived ? 'idle' : 'walk';
+          if (arrived) l.resting = true;
+        }
+      } else {
+        if (l.resting) { l.resting = false; l.x = l.home.x; l.y = l.home.y + 20; l.targetNode = null; }
+        if (!l.targetNode || l.targetNode.state !== 'ready') {
+          const ready = this.woodNodes.filter((n) => n.state === 'ready');
+          l.targetNode = ready.length ? ready.reduce((a, b) => (Math.hypot(a.x - l.x, a.y - l.y) < Math.hypot(b.x - l.x, b.y - l.y) ? a : b)) : null;
+        }
+        if (l.targetNode) {
+          const n = l.targetNode;
+          const arrived = this.moveNav(l, n.x - 22, n.y + 4, baseSpeed, dt, { allowGarden: false });
+          if (!arrived) {
+            l.anim = 'walk';
+          } else {
+            l.facingLeft = false;
+            l.anim = 'axe';
+            const dps = 22 + lumLvl * 11;
+            n.hp -= dps * dt;
+            l.hitFxTimer -= dt;
+            if (l.hitFxTimer <= 0) {
+              l.hitFxTimer = 0.52;
+              n.shake = 1;
+              this.spawnParticles(n.x, n.y - 18, '#c68b59', 3);
+            }
+            if (n.hp <= 0) {
+              this.harvestWoodNode(n, false);
+              l.targetNode = null;
+            }
+          }
+        } else {
+          l.anim = 'idle';
+        }
+      }
+    }
+
+    // 2. Miner in the SE Quarry
+    const minLvl = this.state.upgrades.miner || 0;
+    if (minLvl > 0) {
+      const m = this.miner;
+      m.animTime += dt;
+      if (restTime) {
+        if (!m.resting) {
+          const arrived = this.moveNav(m, m.home.x, m.home.y + 8, baseSpeed, dt, { allowGarden: false });
+          m.anim = arrived ? 'idle' : 'walk';
+          if (arrived) m.resting = true;
+        }
+      } else {
+        if (m.resting) { m.resting = false; m.x = m.home.x; m.y = m.home.y + 20; m.targetNode = null; }
+        if (!m.targetNode || m.targetNode.state !== 'ready') {
+          const ready = this.stoneNodes.filter((n) => n.state === 'ready');
+          m.targetNode = ready.length ? ready.reduce((a, b) => (Math.hypot(a.x - m.x, a.y - m.y) < Math.hypot(b.x - m.x, b.y - m.y) ? a : b)) : null;
+        }
+        if (m.targetNode) {
+          const r = m.targetNode;
+          const arrived = this.moveNav(m, r.x - 20, r.y + 2, baseSpeed, dt, { allowGarden: false });
+          if (!arrived) {
+            m.anim = 'walk';
+          } else {
+            m.facingLeft = false;
+            m.anim = 'mining';
+            const dps = 20 + minLvl * 11;
+            r.hp -= dps * dt;
+            m.hitFxTimer -= dt;
+            if (m.hitFxTimer <= 0) {
+              m.hitFxTimer = 0.52;
+              r.shake = 1;
+              this.spawnParticles(r.x, r.y - 10, r.isRich ? '#ffe066' : '#adb5bd', 3);
+            }
+            if (r.hp <= 0) {
+              this.harvestStoneNode(r, false);
+              m.targetNode = null;
+            }
+          }
+        } else {
+          m.anim = 'idle';
+        }
+      }
+    }
   }
 
   spawnRaider(kind, targetPlot, offset = 0, isBoss = false) {
@@ -2165,6 +2434,32 @@ export class MobileFarmGame {
       }
     }
 
+    // Tap-to-chop ready trees in Bosque do Lenhador!
+    for (const n of this.woodNodes) {
+      if (n.state === 'ready' && Math.hypot(x - n.x, y - (n.y - 24)) < 36) {
+        n.hp -= 38;
+        n.shake = 1;
+        this.spawnParticles(n.x, n.y - 20, '#c68b59', 6);
+        audio.playGoblinBonk();
+        this.vibrate(10);
+        if (n.hp <= 0) this.harvestWoodNode(n, true);
+        return true;
+      }
+    }
+
+    // Tap-to-mine ready boulders in Pedreira / Mina!
+    for (const r of this.stoneNodes) {
+      if (r.state === 'ready' && Math.hypot(x - r.x, y - (r.y - 10)) < 34) {
+        r.hp -= 38;
+        r.shake = 1;
+        this.spawnParticles(r.x, r.y - 10, r.isRich ? '#ffe066' : '#adb5bd', 6);
+        audio.playGoblinBonk();
+        this.vibrate(10);
+        if (r.hp <= 0) this.harvestStoneNode(r, true);
+        return true;
+      }
+    }
+
     for (const a of this.animals) {
       if (Math.hypot(x - a.x, y - (a.y - 12)) < 30) {
         a.loveTimer = 1.4;
@@ -2285,8 +2580,9 @@ export class MobileFarmGame {
     // 4. Fenced 4x4 Garden
     this.drawFieldBorder(ctx, season);
 
-    // 5. Pond water
+    // 5. Pond water & Quarry mine tracks/minecart
     this.drawPondWater(ctx, season);
+    this.drawQuarryDecor(ctx, season);
 
     // 6. Plots
     this.drawPlots(ctx);
@@ -2391,6 +2687,32 @@ export class MobileFarmGame {
     }
 
     // Animals
+    // Tap-to-chop ready trees in Bosque do Lenhador!
+    for (const n of this.woodNodes) {
+      if (n.state === 'ready' && Math.hypot(x - n.x, y - (n.y - 24)) < 36) {
+        n.hp -= 38;
+        n.shake = 1;
+        this.spawnParticles(n.x, n.y - 20, '#c68b59', 6);
+        audio.playGoblinBonk();
+        this.vibrate(10);
+        if (n.hp <= 0) this.harvestWoodNode(n, true);
+        return true;
+      }
+    }
+
+    // Tap-to-mine ready boulders in Pedreira / Mina!
+    for (const r of this.stoneNodes) {
+      if (r.state === 'ready' && Math.hypot(x - r.x, y - (r.y - 10)) < 34) {
+        r.hp -= 38;
+        r.shake = 1;
+        this.spawnParticles(r.x, r.y - 10, r.isRich ? '#ffe066' : '#adb5bd', 6);
+        audio.playGoblinBonk();
+        this.vibrate(10);
+        if (r.hp <= 0) this.harvestStoneNode(r, true);
+        return true;
+      }
+    }
+
     for (const a of this.animals) {
       renderList.push({
         y: a.y,
@@ -2421,6 +2743,38 @@ export class MobileFarmGame {
       renderList.push({
         y: k.y,
         draw: () => this.drawHuman(ctx, k.x, k.y, k.anim, k.animTime, k.hair, k.facingLeft, 1.95, null, k.expression)
+      });
+    }
+
+    // Harvestable Bosque trees (tree -> stump -> sapling regeneration!)
+    for (const n of this.woodNodes) {
+      renderList.push({
+        y: n.y,
+        draw: () => this.drawWoodNode(ctx, n, treeFrame, season)
+      });
+    }
+
+    // Mineable Quarry boulders (4 rock sizes + golden glint on rich ore!)
+    for (const r of this.stoneNodes) {
+      renderList.push({
+        y: r.y,
+        draw: () => this.drawStoneNode(ctx, r, season)
+      });
+    }
+
+    // Lumberjack & Miner workers
+    if ((this.state.upgrades.lumberjack || 0) > 0 && !this.lumberjack.resting) {
+      const l = this.lumberjack;
+      renderList.push({
+        y: l.y,
+        draw: () => this.drawHuman(ctx, l.x, l.y, l.anim, l.animTime, 'mophair', l.facingLeft, 2.0, null, null)
+      });
+    }
+    if ((this.state.upgrades.miner || 0) > 0 && !this.miner.resting) {
+      const m = this.miner;
+      renderList.push({
+        y: m.y,
+        draw: () => this.drawHuman(ctx, m.x, m.y, m.anim, m.animTime, 'bowlhair', m.facingLeft, 2.0, null, null)
       });
     }
 
@@ -3010,6 +3364,69 @@ export class MobileFarmGame {
       this.drawTile(ctx, 39, 5, ZONES.pier.x - 36, ZONES.pier.y - 26, 3, 2, 1.8, ts);
     }
     ctx.restore();
+  }
+
+  drawQuarryDecor(ctx, season) {
+    const ts = this.getSeasonalTileset(season ? season.id : 'spring');
+    if (!ts) return;
+    // Gravel quarry floor patch (SE below lake)
+    ctx.fillStyle = season.id === 'winter' ? 'rgba(182, 196, 208, 0.45)' : 'rgba(130, 126, 122, 0.28)';
+    ctx.beginPath();
+    ctx.roundRect(1038, 608, 276, 198, 22);
+    ctx.fill();
+    // Official Sunnyside mine railway tracks (45..47, 7..8) & minecart (44, 7)!
+    this.drawTile(ctx, 45, 7, 1110, 682, 3, 2, 2, ts);
+    this.drawTile(ctx, 44, 7, 1126, 680, 1, 1, 2, ts);
+  }
+
+  drawWoodNode(ctx, n, treeFrame, season) {
+    const ts = this.getSeasonalTileset(season.id);
+    const sx = n.shake > 0 ? Math.sin(this.time * 48) * 3 * n.shake : 0;
+    if (n.state === 'ready') {
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.beginPath();
+      ctx.ellipse(n.x, n.y - 2, 20, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawStripFrame(ctx, assets.get(n.type), treeFrame + n.id * 0.9, 4, n.x + sx, n.y + 4, 2.15, n.id % 2 === 1);
+      if (n.hp < 100) {
+        const barIdx = Math.min(6, Math.max(0, Math.round((n.hp / 100) * 6)));
+        const barImg = assets.get(`greenbar_${barIdx}`);
+        if (barImg) ctx.drawImage(barImg, Math.round(n.x - barImg.width), Math.round(n.y + 6), barImg.width * 2, barImg.height * 2);
+      }
+    } else if (n.state === 'stump' && ts) {
+      this.drawTile(ctx, 31 + (n.id % 2), 5, n.x - 16, n.y - 24, 1, 1, 2, ts);
+    } else if (n.state === 'sapling' && ts) {
+      this.drawTile(ctx, 51, 4, n.x - 16, n.y - 24, 1, 1, 2, ts);
+    }
+  }
+
+  drawStoneNode(ctx, r, season) {
+    const ts = this.getSeasonalTileset(season.id);
+    if (!ts) return;
+    const sx = r.shake > 0 ? Math.sin(this.time * 48) * 2.5 * r.shake : 0;
+    if (r.state === 'ready') {
+      const col = r.hp > 66 ? 31 : (r.hp > 33 ? 32 : 33);
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+      ctx.beginPath();
+      ctx.ellipse(r.x, r.y + 2, 16, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      this.drawTile(ctx, col, 4, r.x - 18 + sx, r.y - 24, 1, 1, 2.3, ts);
+      if (r.isRich) {
+        const glint = assets.get('glint');
+        if (glint) drawStripFrame(ctx, glint, this.time * 5 + r.id, 6, r.x + 6, r.y - 12, 1.8, false);
+      }
+      if (r.hp < 100) {
+        const barIdx = Math.min(6, Math.max(0, Math.round((r.hp / 100) * 6)));
+        const barImg = assets.get(`greenbar_${barIdx}`);
+        if (barImg) ctx.drawImage(barImg, Math.round(r.x - barImg.width), Math.round(r.y + 6), barImg.width * 2, barImg.height * 2);
+      }
+    } else {
+      // Regenerating small pebbles (34, 4)
+      ctx.save();
+      ctx.globalAlpha = 0.65;
+      this.drawTile(ctx, 34, 4, r.x - 14, r.y - 18, 1, 1, 1.8, ts);
+      ctx.restore();
+    }
   }
 
   drawPlots(ctx) {

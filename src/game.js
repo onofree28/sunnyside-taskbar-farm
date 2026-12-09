@@ -147,7 +147,26 @@ export const UPGRADE_DEFS = [
     desc: 'Patrulha e ataca invasores/chefes com espada',
     baseCost: 520,
     mult: 2.5,
+    max: 3,
+    woodCost: 6,
+    stoneCost: 8
+  },
+  {
+    id: 'lumberjack',
+    name: 'Lenhador do Bosque',
+    desc: 'Corta árvores no bosque e coleta Lenha sozinho',
+    baseCost: 340,
+    mult: 2.3,
     max: 3
+  },
+  {
+    id: 'miner',
+    name: 'Mineiro da Pedreira',
+    desc: 'Minera rochas na pedreira (Pedra + Ouro raro!)',
+    baseCost: 480,
+    mult: 2.35,
+    max: 3,
+    woodCost: 8
   },
   {
     id: 'windmill',
@@ -155,7 +174,9 @@ export const UPGRADE_DEFS = [
     desc: 'Moinho animado +20% produção global',
     baseCost: 1200,
     mult: 2.5,
-    max: 1
+    max: 1,
+    woodCost: 14,
+    stoneCost: 8
   },
   {
     id: 'cottage',
@@ -163,7 +184,9 @@ export const UPGRADE_DEFS = [
     desc: '2ª cabana, +2 ajudantes e +30% offline',
     baseCost: 2200,
     mult: 2.5,
-    max: 1
+    max: 1,
+    woodCost: 24,
+    stoneCost: 16
   },
   {
     id: 'pond',
@@ -171,7 +194,9 @@ export const UPGRADE_DEFS = [
     desc: 'Pescador automático + patinho e barco',
     baseCost: 3600,
     mult: 2.5,
-    max: 1
+    max: 1,
+    woodCost: 16,
+    stoneCost: 22
   },
   {
     id: 'keeperChicken',
@@ -179,7 +204,8 @@ export const UPGRADE_DEFS = [
     desc: 'Cuida das galinhas, colhe ovos e +35% produção',
     baseCost: 650,
     mult: 2.2,
-    max: 1
+    max: 1,
+    woodCost: 8
   },
   {
     id: 'keeperCow',
@@ -187,7 +213,9 @@ export const UPGRADE_DEFS = [
     desc: 'Cuida do pasto, colhe leite e +35% produção',
     baseCost: 1800,
     mult: 2.2,
-    max: 1
+    max: 1,
+    woodCost: 14,
+    stoneCost: 6
   },
   {
     id: 'keeperSheep',
@@ -195,7 +223,9 @@ export const UPGRADE_DEFS = [
     desc: 'Cuida do aprisco, colhe lã e +35% produção',
     baseCost: 4200,
     mult: 2.2,
-    max: 1
+    max: 1,
+    woodCost: 20,
+    stoneCost: 10
   },
   {
     id: 'keeperPig',
@@ -203,7 +233,9 @@ export const UPGRADE_DEFS = [
     desc: 'Cuida do curral, colhe trufas e +35% produção',
     baseCost: 8500,
     mult: 2.2,
-    max: 1
+    max: 1,
+    woodCost: 26,
+    stoneCost: 16
   }
 ];
 

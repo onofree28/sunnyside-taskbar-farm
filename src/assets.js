@@ -18,6 +18,8 @@ export const HUMAN_ANIMS = {
   watering: { folder: 'WATERING', suffix: 'watering_strip5', frames: 5, fps: 8 },
   carry: { folder: 'CARRY', suffix: 'carry_strip8', frames: 8, fps: 10 },
   attack: { folder: 'ATTACK', suffix: 'attack_strip10', frames: 10, fps: 14 },
+  axe: { folder: 'AXE', suffix: 'axe_strip10', frames: 10, fps: 12 },
+  mining: { folder: 'MINING', suffix: 'mining_strip10', frames: 10, fps: 12 },
   hammering: { folder: 'HAMMERING', suffix: 'hamering_strip23', frames: 23, fps: 14 },
   casting: { folder: 'CASTING', suffix: 'casting_strip15', frames: 15, fps: 12 },
   waiting: { folder: 'WAITING', suffix: 'waiting_strip9', frames: 9, fps: 6 },
@@ -235,6 +237,8 @@ class AssetStore {
     tasks.push(this.loadImage('icon_basket', 'UI/basket.png'));
     tasks.push(this.loadImage('icon_shovel', 'UI/shovel.png'));
     tasks.push(this.loadImage('icon_hammer', 'UI/hammer.png'));
+    tasks.push(this.loadImage('icon_axe', 'UI/axe.png'));
+    tasks.push(this.loadImage('icon_pickaxe', 'UI/pickaxe.png'));
 
     await Promise.all(tasks);
   }
