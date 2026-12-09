@@ -368,10 +368,10 @@ export class FarmGame {
       totalSec: 0
     };
 
-    this.windmillX = this.mobileMode ? 66 : 126;
-    this.cottageX = this.mobileMode ? 68 : 128;
-    this.crateX = this.mobileMode ? 132 : 192;
-    this.plotStartX = this.mobileMode ? 182 : 242;
+    this.windmillX = this.mobileMode ? 66 : 252;
+    this.cottageX = this.mobileMode ? 68 : 316;
+    this.crateX = this.mobileMode ? 132 : 408;
+    this.plotStartX = this.mobileMode ? 182 : 462;
 
     this.rollMarket();
     this.ensureQuest();
@@ -594,12 +594,12 @@ export class FarmGame {
   }
 
   getPondX() {
-    return this.plotStartX + this.plots.length * PLOT_SPACING + 58;
+    return this.plotStartX + this.plots.length * PLOT_SPACING + 68;
   }
 
   getRequiredWidth() {
-    const pondExtra = this.state.upgrades.pond ? 115 : 0;
-    return Math.max(780, this.plotStartX + this.state.plotCount * PLOT_SPACING + 72 + pondExtra);
+    const pondExtra = this.state.upgrades.pond ? 130 : 0;
+    return Math.max(960, this.plotStartX + this.state.plotCount * PLOT_SPACING + 135 + pondExtra);
   }
 
   recomputePlotPositions() {
@@ -1830,14 +1830,14 @@ export class FarmGame {
   }
 
   getWoodNodeX() {
-    return this.mobileMode ? 36 : 108;
+    return this.mobileMode ? 36 : 176;
   }
 
   getStoneNodeX() {
     const stripRight = this.state.upgrades.pond
-      ? this.getPondX() + 48
-      : Math.min(this.width - 14, this.plotStartX + this.plots.length * PLOT_SPACING + 28);
-    return Math.min(this.width - 28, stripRight + 22);
+      ? this.getPondX() + 68
+      : Math.min(this.width - 64, this.plotStartX + this.plots.length * PLOT_SPACING + 24);
+    return Math.min(this.width - 34, stripRight + 48);
   }
 
   getSabotageTargets() {
@@ -1845,10 +1845,10 @@ export class FarmGame {
       { id: 'crate', name: 'Caixa da Fazenda', x: this.crateX, h: 42 }
     ];
     if (this.state.upgrades.cottage) {
-      list.push({ id: 'cottage', name: 'Casinha', x: this.cottageX + (this.state.upgrades.windmill ? 28 : 8), h: 58 });
+      list.push({ id: 'cottage', name: 'Casinha', x: this.cottageX, h: 64 });
     }
     if (this.state.upgrades.windmill) {
-      list.push({ id: 'windmill', name: 'Moinho', x: this.windmillX - (this.state.upgrades.cottage ? 14 : 0), h: 66 });
+      list.push({ id: 'windmill', name: 'Moinho', x: this.windmillX, h: 72 });
     }
     return list;
   }
@@ -2586,163 +2586,260 @@ export class FarmGame {
     ctx.fillRect(0, gy - 4, w, h - gy + 4);
   }
 
+  getSeasonalTileset(seasonId) {
+    const base = assets.get('tileset');
+    if (!base) return null;
+    if (seasonId === 'spring') return base;
+    if (!this.seasonalTilesets) this.seasonalTilesets = {};
+    if (this.seasonalTilesets[seasonId]) return this.seasonalTilesets[seasonId];
+
+    const off = document.createElement('canvas');
+    off.width = base.width;
+    off.height = base.height;
+    const octx = off.getContext('2d');
+    octx.drawImage(base, 0, 0);
+    try {
+      const imgData = octx.getImageData(0, 0, off.width, off.height);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0) continue;
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        const isGreen = g > r + 10 && g > b + 10;
+        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        if (seasonId === 'summer' && isGreen) {
+          d[i] = Math.min(255, Math.round(r * 1.14 + 12));
+          d[i + 1] = Math.min(255, Math.round(g * 1.05 + 6));
+          d[i + 2] = Math.max(0, Math.round(b * 0.78));
+        } else if (seasonId === 'autumn' && isGreen) {
+          d[i] = Math.min(255, Math.round(lum * 232 + 24));
+          d[i + 1] = Math.min(255, Math.round(lum * 172 + 16));
+          d[i + 2] = Math.min(255, Math.round(lum * 68 + 8));
+        } else if (seasonId === 'winter' && isGreen) {
+          d[i] = Math.min(255, Math.round(168 + lum * 86));
+          d[i + 1] = Math.min(255, Math.round(188 + lum * 68));
+          d[i + 2] = Math.min(255, Math.round(206 + lum * 52));
+        }
+      }
+      octx.putImageData(imgData, 0, 0);
+    } catch {
+      return base;
+    }
+    this.seasonalTilesets[seasonId] = off;
+    return off;
+  }
+
+  drawTile(ctx, col, row, dx, dy, wTiles = 1, hTiles = 1, scale = 1.5, customSheet = null) {
+    const ts = customSheet || assets.get('tileset');
+    if (!ts) return;
+    ctx.drawImage(
+      ts,
+      col * 16,
+      row * 16,
+      wTiles * 16,
+      hTiles * 16,
+      Math.round(dx),
+      Math.round(dy),
+      Math.round(wTiles * 16 * scale),
+      Math.round(hTiles * 16 * scale)
+    );
+  }
+
   drawScenery(ctx) {
     const gy = this.groundY;
     const night = this.getNightFactor();
     const season = this.getSeason();
+    const seasonalTs = this.getSeasonalTileset(season.id);
+    const stripLeft = this.mobileMode ? 12 : 148;
+    const stripRight = Math.min(this.width - 10, this.getStoneNodeX() + 28);
 
-    const stripLeft = this.mobileMode ? 18 : 98;
-    const stripRight = this.state.upgrades.pond
-      ? this.getPondX() + 48
-      : Math.max(this.width - 14, this.plotStartX + this.plots.length * PLOT_SPACING + 32);
+    // 1. Floating Pixel-Art Meadow Diorama Ground Strip (real seasonal 16px tiles!)
+    const stripW = Math.max(200, stripRight - stripLeft);
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(stripLeft, gy - 10, stripW, 18, 7);
+    ctx.clip();
+    if (seasonalTs) {
+      const T = 24;
+      for (let tx = stripLeft, idx = 0; tx < stripRight + T; tx += T, idx++) {
+        const col = idx % 5 === 0 ? 1 : (idx % 2 === 0 ? 1 : 2);
+        const row = idx % 5 === 0 ? 2 : 1;
+        this.drawTile(ctx, col, row, tx, gy - 12, 1, 1, 1.5, seasonalTs);
+      }
+    } else {
+      ctx.fillStyle = '#63c74d';
+      ctx.fillRect(stripLeft, gy - 10, stripW, 18);
+    }
+    ctx.fillStyle = season.id === 'winter' ? 'rgba(130, 158, 178, 0.72)' : 'rgba(116, 72, 42, 0.65)';
+    ctx.fillRect(stripLeft, gy + 4, stripW, 5);
+    ctx.restore();
 
-    let baseGrass = 'rgba(72, 134, 62, 0.74)';
-    let topGrass = 'rgba(116, 179, 86, 0.86)';
-    if (season.id === 'autumn') {
-      baseGrass = 'rgba(138, 102, 48, 0.78)';
-      topGrass = 'rgba(196, 142, 62, 0.88)';
-    } else if (season.id === 'winter') {
-      baseGrass = 'rgba(128, 166, 184, 0.82)';
-      topGrass = 'rgba(226, 242, 250, 0.92)';
-    } else if (night > 0.5) {
-      baseGrass = 'rgba(46, 92, 54, 0.78)';
-      topGrass = 'rgba(78, 128, 72, 0.85)';
+    ctx.strokeStyle = 'rgba(46, 28, 16, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(stripLeft, gy - 10, stripW, 18, 7);
+    ctx.stroke();
+
+    // 2. Wooden fence backdrop behind the garden plots + daisies & berry bushes!
+    if (seasonalTs) {
+      const fenceStart = this.plotStartX - 24;
+      const fenceEnd = this.plotStartX + this.plots.length * PLOT_SPACING - 6;
+      for (let fx = fenceStart; fx < fenceEnd; fx += 24) {
+        this.drawTile(ctx, 39, 2, fx, gy - 24, 1, 1, 1.5, seasonalTs);
+      }
+      if (season.id !== 'winter') {
+        this.drawTile(ctx, 31, 3, this.crateX - 30, gy - 14, 1, 1, 1.15, seasonalTs);
+        this.drawTile(ctx, 33, 3, fenceEnd + 6, gy - 14, 1, 1, 1.15, seasonalTs);
+        this.drawTile(ctx, 49, 3, this.windmillX - 36, gy - 26, 2, 2, 0.95, seasonalTs);
+      }
     }
 
-    ctx.fillStyle = baseGrass;
-    ctx.beginPath();
-    ctx.roundRect(stripLeft, gy - 6, stripRight - stripLeft, 12, 6);
-    ctx.fill();
-
-    ctx.fillStyle = topGrass;
-    ctx.beginPath();
-    ctx.roundRect(stripLeft + 4, gy - 6, stripRight - stripLeft - 8, 5, 3);
-    ctx.fill();
-
+    // 3. Background trees & mushrooms placed cleanly without overlapping village buildings
     const tree1 = assets.get('tree_01');
     const treeFrame = this.time * (this.isRaining ? 3.8 : 2.2);
-    const midTreeX = this.mobileMode ? 96 : 160;
-    const redShroomX = this.mobileMode ? 48 : 118;
-    if (!this.state.upgrades.cottage) {
-      drawStripFrame(ctx, tree1, treeFrame + 1.5, 4, midTreeX, gy + 2, 1.8, false);
+    if (!this.state.upgrades.cottage && !this.state.upgrades.windmill) {
+      drawStripFrame(ctx, tree1, treeFrame + 1.5, 4, this.cottageX, gy + 1, 1.75, false);
     }
-    if (!this.state.upgrades.pond) {
-      drawStripFrame(ctx, tree1, treeFrame + 2.3, 4, stripRight - 14, gy + 2, 1.8, true);
-    }
+    drawStripFrame(ctx, assets.get('mushroom_red'), this.time * 2.5, 4, this.windmillX - 18, gy + 1, 1.35, false);
+    drawStripFrame(ctx, assets.get('mushroom_blue'), this.time * 2.5 + 1, 4, this.crateX - 22, gy + 1, 1.3, false);
 
-    drawStripFrame(ctx, assets.get('mushroom_red'), this.time * 2.5, 4, redShroomX, gy + 2, 1.5, false);
-    drawStripFrame(ctx, assets.get('mushroom_blue'), this.time * 2.5 + 1, 4, stripRight - 34, gy + 2, 1.4, false);
-
+    // 4. Pixel-Art Village Cottage (dark outline, shingle roof, glowing night window, chimney smoke!)
     if (this.state.upgrades.cottage) {
-      const cx = this.cottageX + (this.state.upgrades.windmill ? 28 : 8);
-      ctx.fillStyle = '#8b6f5c';
-      ctx.fillRect(cx + 9, gy - 58, 7, 16);
-      drawStripFrame(ctx, assets.get('smoke'), this.time * 9, 30, cx + 13, gy - 55, 1.25, false);
+      const cx = this.cottageX;
+      const roofMain = season.id === 'winter' ? '#e8f4fa' : '#d64545';
+      const roofDark = season.id === 'winter' ? '#b8d4e3' : '#a83030';
+      const roofHi = season.id === 'winter' ? '#ffffff' : '#ee6b6b';
 
-      ctx.fillStyle = '#ecd7b0';
-      ctx.fillRect(cx - 20, gy - 36, 40, 34);
-      ctx.fillStyle = '#c8a878';
-      ctx.fillRect(cx - 20, gy - 36, 5, 34);
-      ctx.fillStyle = '#7b4f2e';
-      ctx.fillRect(cx - 5, gy - 18, 10, 16);
-      ctx.fillStyle = night > 0.35 ? '#ffd166' : '#7ec8e3';
-      ctx.fillRect(cx + 8, gy - 26, 8, 8);
-      ctx.strokeStyle = '#6b4322';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(cx + 8, gy - 26, 8, 8);
-      if (night > 0.35) {
-        const grad = ctx.createRadialGradient(cx + 12, gy - 22, 2, cx + 12, gy - 22, 22);
-        grad.addColorStop(0, `rgba(255, 209, 102, ${0.42 * night})`);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.beginPath(); ctx.ellipse(cx, gy - 2, 26, 5, 0, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = '#3b251e'; ctx.fillRect(cx - 24, gy - 38, 48, 34);
+      ctx.fillStyle = '#d99b66'; ctx.fillRect(cx - 22, gy - 36, 44, 30);
+      ctx.fillStyle = '#f5dfc0';
+      ctx.fillRect(cx - 22, gy - 36, 4, 30);
+      ctx.fillRect(cx + 18, gy - 36, 4, 30);
+      ctx.fillStyle = '#b87644';
+      for (let py = gy - 30; py < gy - 8; py += 6) ctx.fillRect(cx - 18, py, 36, 1.5);
+
+      ctx.fillStyle = '#3b251e'; ctx.fillRect(cx - 13, gy - 22, 11, 16);
+      ctx.fillStyle = '#7b4f2e'; ctx.fillRect(cx - 11, gy - 20, 7, 14);
+      ctx.fillStyle = '#3b251e'; ctx.fillRect(cx + 4, gy - 25, 11, 11);
+      ctx.fillStyle = night > 0.3 ? '#ffe066' : '#7ec8e3';
+      ctx.fillRect(cx + 6, gy - 23, 7, 7);
+      if (night > 0.3) {
+        const grad = ctx.createRadialGradient(cx + 9, gy - 19, 2, cx + 9, gy - 19, 24);
+        grad.addColorStop(0, `rgba(255, 209, 102, ${0.45 * night})`);
         grad.addColorStop(1, 'rgba(255, 209, 102, 0)');
         ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(cx + 12, gy - 22, 22, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(cx + 9, gy - 19, 24, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#c44d3c';
-      ctx.beginPath();
-      ctx.moveTo(cx - 25, gy - 34);
-      ctx.lineTo(cx, gy - 54);
-      ctx.lineTo(cx + 25, gy - 34);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = season.id === 'winter' ? '#b8d4e3' : '#a33b2c';
-      ctx.fillRect(cx - 24, gy - 36, 48, 3);
+
+      ctx.fillStyle = '#3b251e'; ctx.fillRect(cx - 27, gy - 58, 54, 24);
+      ctx.fillStyle = roofMain; ctx.fillRect(cx - 25, gy - 56, 50, 20);
+      ctx.fillStyle = roofDark;
+      for (let ry = gy - 50; ry < gy - 36; ry += 6) ctx.fillRect(cx - 25, ry, 50, 2);
+      ctx.fillStyle = roofHi; ctx.fillRect(cx - 24, gy - 55, 48, 4);
+      ctx.fillStyle = '#f5dfc0';
+      ctx.fillRect(cx - 25, gy - 56, 3, 20);
+      ctx.fillRect(cx + 22, gy - 56, 3, 20);
+
+      ctx.fillStyle = '#3b251e'; ctx.fillRect(cx + 10, gy - 66, 11, 12);
+      ctx.fillStyle = '#8d99ae'; ctx.fillRect(cx + 12, gy - 64, 7, 9);
+      drawStripFrame(ctx, assets.get('smoke'), this.time * 9, 30, cx + 15, gy - 62, 1.25, false);
     }
 
+    // 5. Pixel-Art Windmill (cleanly separated from Cottage!)
     if (this.state.upgrades.windmill) {
-      const mx = this.windmillX - (this.state.upgrades.cottage ? 14 : 0);
-      ctx.fillStyle = '#d9c5a0';
-      ctx.fillRect(mx - 12, gy - 52, 24, 50);
-      ctx.fillStyle = '#b99d73';
-      ctx.fillRect(mx - 12, gy - 52, 5, 50);
-      ctx.fillStyle = '#7b5539';
-      ctx.fillRect(mx - 5, gy - 18, 10, 16);
-      ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#c44d3c';
-      ctx.beginPath();
-      ctx.moveTo(mx - 16, gy - 50);
-      ctx.lineTo(mx, gy - 64);
-      ctx.lineTo(mx + 16, gy - 50);
-      ctx.closePath();
-      ctx.fill();
-
+      const mx = this.windmillX;
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.beginPath(); ctx.ellipse(mx, gy - 2, 18, 5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3b251e'; ctx.fillRect(mx - 15, gy - 54, 30, 50);
+      ctx.fillStyle = '#d99b66'; ctx.fillRect(mx - 13, gy - 52, 26, 46);
+      ctx.fillStyle = '#f5dfc0';
+      ctx.fillRect(mx - 13, gy - 52, 3, 46);
+      ctx.fillRect(mx + 10, gy - 52, 3, 46);
+      ctx.fillStyle = '#3b251e'; ctx.fillRect(mx - 6, gy - 20, 12, 14);
+      ctx.fillStyle = '#6b3e22'; ctx.fillRect(mx - 4, gy - 18, 8, 12);
+      ctx.fillStyle = '#3b251e';
+      ctx.beginPath(); ctx.moveTo(mx - 19, gy - 49); ctx.lineTo(mx, gy - 67); ctx.lineTo(mx + 19, gy - 49); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#f48c06';
+      ctx.beginPath(); ctx.moveTo(mx - 16, gy - 51); ctx.lineTo(mx, gy - 64); ctx.lineTo(mx + 16, gy - 51); ctx.closePath(); ctx.fill();
       const windmillBroken = Boolean(this.damagedStructures.windmill && this.damagedStructures.windmill.broken);
-      drawStripFrame(ctx, assets.get('windmill'), windmillBroken ? 0 : this.time * (this.isRaining ? 9 : 6), 9, mx, gy - 12, 0.88, false);
+      drawStripFrame(ctx, assets.get('windmill'), windmillBroken ? 0 : this.time * (this.isRaining ? 9 : 6), 9, mx, gy - 14, 0.88, false);
     }
 
-    const fireX = this.mobileMode ? 104 : 168;
+    // 6. Campfire neatly placed between Cottage and Shipping Crate
+    const fireX = this.mobileMode ? 104 : 364;
+    if (seasonalTs) {
+      this.drawTile(ctx, 37, 21, fireX - 18, gy - 14, 2, 1, 1.15, seasonalTs);
+    }
     if (night > 0.2 || season.id === 'winter') {
       const strength = Math.max(night, season.id === 'winter' ? 0.5 : 0);
       const glow = ctx.createRadialGradient(fireX, gy - 8, 3, fireX, gy - 8, 34);
       glow.addColorStop(0, `rgba(255, 165, 60, ${0.45 * strength})`);
       glow.addColorStop(1, 'rgba(255, 165, 60, 0)');
       ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(fireX, gy - 8, 34, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(fireX, gy - 8, 34, 0, Math.PI * 2); ctx.fill();
     }
-    drawStripFrame(ctx, assets.get('fire'), this.time * 7, 4, fireX, gy + 1, 1.85, false);
+    drawStripFrame(ctx, assets.get('fire'), this.time * 7, 4, fireX, gy + 1, 1.8, false);
   }
 
   drawPond(ctx) {
     if (!this.state.upgrades.pond) return;
     const px = this.getPondX();
     const gy = this.groundY;
+    const season = this.getSeason();
+    const ts = this.getSeasonalTileset(season.id);
 
-    ctx.fillStyle = '#3b95c4';
+    const pw = 96;
+    const ph = 20;
+    const lx = Math.round(px - 36);
+    const ly = Math.round(gy - 12);
+
+    ctx.save();
     ctx.beginPath();
-    ctx.ellipse(px + 8, gy - 2, 40, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.roundRect(lx, ly, pw, ph, 6);
+    ctx.clip();
+    if (ts) {
+      for (let i = 0; i < 4; i++) {
+        this.drawTile(ctx, 11 + i, 18, lx + i * 24, ly, 1, 1, 1.5, ts);
+      }
+    } else {
+      ctx.fillStyle = '#3b95c4';
+      ctx.fillRect(lx, ly, pw, ph);
+    }
+    ctx.fillStyle = season.id === 'winter' ? '#9fb3c2' : '#9c5a32';
+    ctx.fillRect(lx, ly, pw, 4);
+    ctx.fillStyle = 'rgba(235, 249, 255, 0.85)';
+    ctx.fillRect(lx + 4, ly + 4 + Math.sin(this.time * 3) * 0.6, pw - 8, 2);
+    ctx.restore();
 
-    ctx.fillStyle = '#66c2eb';
+    ctx.strokeStyle = 'rgba(46, 28, 16, 0.5)';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.ellipse(px + 8, gy - 3, 34, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.roundRect(lx, ly, pw, ph, 6);
+    ctx.stroke();
 
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    const shimmerX = px + 6 + Math.sin(this.time * 2.4) * 8;
-    ctx.fillRect(Math.round(shimmerX), gy - 5, 10, 2);
-
-    ctx.fillStyle = '#8b5e34';
-    ctx.fillRect(px - 36, gy - 7, 22, 6);
-    ctx.fillStyle = '#b07d4f';
-    ctx.fillRect(px - 36, gy - 7, 22, 3);
+    if (ts) {
+      const gf = Math.floor(this.time * 4) % 4;
+      this.drawTile(ctx, 11 + gf, 22, lx + 46, ly + 4, 1, 1, 0.9, ts);
+      this.drawTile(ctx, 39, 5, lx - 14, ly - 10, 3, 2, 1.05, ts);
+    }
 
     drawStripFrame(
       ctx,
       assets.get('animal_duck'),
       this.duck.animTime * 5,
       4,
-      px + 14 + this.duck.offsetX,
+      px + 18 + this.duck.offsetX,
       gy + 1,
-      1.7,
+      1.65,
       this.duck.dir > 0
     );
 
     const f = this.fisher;
     const cfg = HUMAN_ANIMS[f.anim] || HUMAN_ANIMS.waiting;
     const frame = f.animTime * cfg.fps;
-    const fx = px - 24;
+    const fx = lx - 2;
     const fy = gy + 30;
     drawStripFrame(ctx, assets.get(`human_base_${f.anim}`), frame, cfg.frames, fx, fy, 1.85, false);
     drawStripFrame(ctx, assets.get(`human_mophair_${f.anim}`), frame, cfg.frames, fx, fy, 1.85, false);
@@ -2818,11 +2915,17 @@ export class FarmGame {
       if (expr) ctx.drawImage(expr, Math.round(lx - expr.width), Math.round(gy - 52), expr.width * 2, expr.height * 2);
     }
 
-    // 2. Right mineable rock boulder + Miner
+    // 2. Right mineable rock boulder + mine rail & minecart + Miner
     const sx = this.getStoneNodeX();
     const ssx = this.stoneNode.shake > 0 ? Math.sin(this.time * 48) * 2.5 * this.stoneNode.shake : 0;
     if (ts) {
+      this.drawTile(ctx, 47, 7, sx - 28, gy - 12, 1, 1, 1.4, ts);
+      this.drawTile(ctx, 47, 7, sx - 6, gy - 12, 1, 1, 1.4, ts);
+      this.drawTile(ctx, 44, 7, sx - 26, gy - 22, 1, 1, 1.25, ts);
+
       const col = this.stoneNode.state !== 'ready' ? 34 : (this.stoneNode.hp > 66 ? 31 : (this.stoneNode.hp > 33 ? 32 : 33));
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+      ctx.beginPath(); ctx.ellipse(sx, gy - 1, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
       ctx.drawImage(ts, col * 16, 4 * 16, 16, 16, Math.round(sx - 16 + ssx), Math.round(gy - 24), 32, 32);
       if (this.stoneNode.state === 'ready') {
         const glint = assets.get('glint');
@@ -2966,7 +3069,12 @@ export class FarmGame {
       const cfg = HUMAN_ANIMS[w.anim] || HUMAN_ANIMS.idle;
       const frame = w.animTime * cfg.fps;
       const scale = 1.9;
-      const drawY = w.y + 34;
+      const laneOffset = (w.id % 3) * 2;
+      const footY = w.y + laneOffset;
+      const drawY = footY + 25.5 * scale;
+
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.beginPath(); ctx.ellipse(w.x, footY, 8.5, 3, 0, 0, Math.PI * 2); ctx.fill();
 
       drawStripFrame(ctx, assets.get(`human_base_${w.anim}`), frame, cfg.frames, w.x, drawY, scale, w.facingLeft);
       drawStripFrame(ctx, assets.get(`human_${w.hair}_${w.anim}`), frame, cfg.frames, w.x, drawY, scale, w.facingLeft);
@@ -3011,7 +3119,9 @@ export class FarmGame {
     const cfg = HUMAN_ANIMS[g.anim] || HUMAN_ANIMS.idle;
     const frame = g.animTime * cfg.fps;
     const scale = 1.95;
-    const drawY = g.y + 34;
+    const drawY = g.y + 25.5 * scale;
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath(); ctx.ellipse(g.x, g.y, 9, 3, 0, 0, Math.PI * 2); ctx.fill();
 
     drawStripFrame(ctx, assets.get(`human_base_${g.anim}`), frame, cfg.frames, g.x, drawY, scale, g.facingLeft);
     drawStripFrame(ctx, assets.get(`human_spikeyhair_${g.anim}`), frame, cfg.frames, g.x, drawY, scale, g.facingLeft);
