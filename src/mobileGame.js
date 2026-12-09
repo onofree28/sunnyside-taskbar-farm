@@ -181,6 +181,7 @@ export class MobileFarmGame {
     this.isRaining = false;
     this.rainTimer = 95 + Math.random() * 60;
     this.cottageBuildTimer = 0;
+    this.constructions = [];
     this.restedBuffTimer = 0;
     this.wasNight = false;
 
@@ -726,9 +727,15 @@ export class MobileFarmGame {
     audio.playUpgrade();
     this.syncEntitiesFromState();
 
-    if (upgradeId === 'windmill') this.spawnParticles(ZONES.windmill.x, ZONES.windmill.y - 30, '#fff3b0', 16);
-    if (upgradeId === 'cottage') { this.cottageBuildTimer = 3.2; this.spawnParticles(ZONES.cottage2.x, ZONES.cottage2.y - 20, '#f4d58d', 16); }
-    if (upgradeId === 'pond') this.spawnParticles(ZONES.pond.x, ZONES.pond.y, '#70d6ff', 18);
+    if (upgradeId === 'windmill') {
+      this.startConstruction('windmill', ZONES.windmill.x, ZONES.windmill.y - 26, 68, 86, 6);
+    }
+    if (upgradeId === 'cottage') {
+      this.startConstruction('cottage', ZONES.cottage2.x, ZONES.cottage2.y - 28, 84, 78, 6);
+    }
+    if (upgradeId === 'pond') {
+      this.startConstruction('pond', ZONES.pond.x, ZONES.pond.y, 240, 176, 6);
+    }
     if (upgradeId === 'guard') this.spawnParticles(this.guard.x, this.guard.y - 16, '#a8dadc', 14);
     if (upgradeId.startsWith('keeper')) {
       const k = this.keepers.find((kp) => kp.zone.keeperUpgrade === upgradeId);
@@ -736,6 +743,15 @@ export class MobileFarmGame {
     }
     this.notifyStateChange();
     return true;
+  }
+
+  startConstruction(id, x, y, w, h, duration = 6) {
+    this.constructions = this.constructions.filter((c) => c.id !== id);
+    this.constructions.push({ id, x, y, w, h, progress: 0, duration });
+  }
+
+  getConstruction(id) {
+    return this.constructions.find((c) => c.id === id) || null;
   }
 
   buyPlot() {
@@ -852,6 +868,21 @@ export class MobileFarmGame {
     this.time += cdt;
     if (this.cottageBuildTimer > 0) this.cottageBuildTimer = Math.max(0, this.cottageBuildTimer - cdt);
     if (this.restedBuffTimer > 0) this.restedBuffTimer = Math.max(0, this.restedBuffTimer - cdt);
+
+    // Advance active construction blueprints
+    for (let i = this.constructions.length - 1; i >= 0; i--) {
+      const c = this.constructions[i];
+      c.progress += cdt / c.duration;
+      if (Math.random() < cdt * 5) {
+        this.spawnParticles(c.x + (Math.random() - 0.5) * c.w * 0.6, c.y + (Math.random() - 0.5) * 20, '#f4d58d', 1);
+      }
+      if (c.progress >= 1) {
+        this.constructions.splice(i, 1);
+        audio.playUpgrade();
+        this.spawnParticles(c.x, c.y, '#ffe066', 18);
+        this.spawnFloatingText('Construído!', c.x, c.y - 24, '#a8f084');
+      }
+    }
 
     const restingNow = this.isRestTime();
     if (this.wasNight && !restingNow) {
@@ -1053,9 +1084,13 @@ export class MobileFarmGame {
         w.y = w.home.y + 18;
       }
 
-      if (w.id === 0 && this.cottageBuildTimer > 0 && w.state !== 'carry_to_crate') {
+      // Farmer 0 hammers any active construction site!
+      const activeBuild = this.constructions[0];
+      if (w.id === 0 && activeBuild && w.state !== 'carry_to_crate') {
         this.releasePlotClaim(w);
-        const arrived = this.moveTowards(w, ZONES.cottage2.x + 36, ZONES.cottage2.y + 18, speed * 1.2, dt);
+        const buildTargetX = activeBuild.x + activeBuild.w * 0.42;
+        const buildTargetY = activeBuild.y + activeBuild.h * 0.25;
+        const arrived = this.moveTowards(w, buildTargetX, buildTargetY, speed * 1.25, dt);
         w.anim = arrived ? 'hammering' : 'run';
         if (arrived) w.facingLeft = true;
         continue;
@@ -1845,41 +1880,40 @@ export class MobileFarmGame {
     ctx.translate(-Math.round(this.camX), -Math.round(this.camY));
     ctx.imageSmoothingEnabled = false;
 
-    // 1. Authentic Sunnyside World checkerboard pixel-art meadow (32x32 tiles)
+    // 1. Official 16px Sunnyside World checkerboard meadow tiles (32px on screen)
     const tile = 32;
     const startCol = Math.max(0, Math.floor(this.camX / tile));
     const endCol = Math.min(Math.ceil(WORLD_W / tile), Math.ceil((this.camX + this.viewW / this.zoom) / tile) + 1);
     const startRow = Math.max(0, Math.floor(this.camY / tile));
     const endRow = Math.min(Math.ceil(WORLD_H / tile), Math.ceil((this.camY + this.viewH / this.zoom) / tile) + 1);
 
+    const ts = assets.get('tileset');
     for (let r = startRow; r < endRow; r++) {
       for (let c = startCol; c < endCol; c++) {
-        ctx.fillStyle = (r + c) % 2 === 0 ? meadowA : meadowB;
-        ctx.fillRect(c * tile, r * tile, tile, tile);
+        if (ts && season.id !== 'winter' && season.id !== 'autumn') {
+          const hash = (c * 31 + r * 17) % 19;
+          if (hash === 0) this.drawTile(ctx, 1, 2, c * tile, r * tile);
+          else if (hash === 7) this.drawTile(ctx, 4, 2, c * tile, r * tile);
+          else this.drawTile(ctx, (r + c) % 2 === 0 ? 1 : 2, 1, c * tile, r * tile);
+        } else {
+          ctx.fillStyle = (r + c) % 2 === 0 ? meadowA : meadowB;
+          ctx.fillRect(c * tile, r * tile, tile, tile);
+        }
       }
     }
 
-    // Crisp Sunnyside-style grass blades & white-yellow daisies
+    // Official daisies & grass details from tileset
     for (const fl of MEADOW_FLOWERS) {
-      if (fl.kind === 0) {
-        ctx.fillStyle = grassBlade;
-        ctx.fillRect(fl.x, fl.y, 4, 4);
-        ctx.fillRect(fl.x + 6, fl.y + 2, 4, 3);
-      } else if (season.id !== 'winter') {
-        // White daisy with golden center (just like the reference screenshots!)
-        ctx.fillStyle = '#3b251e';
-        ctx.fillRect(fl.x - 1, fl.y - 3, 6, 10);
-        ctx.fillRect(fl.x - 3, fl.y - 1, 10, 6);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(fl.x, fl.y - 2, 4, 8);
-        ctx.fillRect(fl.x - 2, fl.y, 8, 4);
-        ctx.fillStyle = fl.kind === 1 ? '#ffd13b' : '#ff8fab';
-        ctx.fillRect(fl.x, fl.y, 4, 4);
+      if (season.id === 'winter') continue;
+      if (ts) {
+        if (fl.kind === 0) this.drawTile(ctx, 31, 3, fl.x, fl.y, 1, 1, 1.7);
+        else if (fl.kind === 1) this.drawTile(ctx, 33, 3, fl.x, fl.y, 1, 1, 1.7);
+        else this.drawTile(ctx, 34, 3, fl.x, fl.y, 1, 1, 1.7);
       }
     }
 
-    // Decorative stone wall along the north village edge
-    this.drawStoneWall(ctx, 195, 130, 560, 290, 52);
+    // Decorative official stone wall along the north village edge
+    this.drawStoneWall(ctx, 192, 128, 576, 288, 64);
 
     // 2. Dirt roads connecting all sectors
     this.drawDirtPaths(ctx, season);
@@ -2058,7 +2092,12 @@ export class MobileFarmGame {
     renderList.sort((a, b) => a.y - b.y);
     for (const item of renderList) item.draw();
 
-    // 8. Flying Birds & Weather VFX
+    // 8. Construction overlays (selectbox corners + official greenbar progress!)
+    for (const c of this.constructions) {
+      this.drawConstructionOverlay(ctx, c);
+    }
+
+    // 9. Flying Birds & Weather VFX
     const birdImg = assets.get('animal_bird');
     for (const b of this.birds) this.drawFlyingBird(ctx, birdImg, b);
     this.drawWeatherVfx(ctx);
@@ -2114,152 +2153,154 @@ export class MobileFarmGame {
     }
   }
 
-  drawDirtPaths(ctx, season) {
-    const isWinter = season.id === 'winter';
-    const edgeGrass = isWinter ? '#9eb8c7' : season.id === 'autumn' ? '#9e7a34' : '#3f9937';
-    const dirtBase = isWinter ? '#c9d7e0' : '#d8a06e';
-    const pebbleCol = isWinter ? '#aebfcd' : '#be8352';
+  drawTile(ctx, col, row, dx, dy, wTiles = 1, hTiles = 1, scale = 2) {
+    const ts = assets.get('tileset');
+    if (!ts) return;
+    ctx.drawImage(
+      ts,
+      col * 16,
+      row * 16,
+      wTiles * 16,
+      hTiles * 16,
+      Math.round(dx),
+      Math.round(dy),
+      Math.round(wTiles * 16 * scale),
+      Math.round(hTiles * 16 * scale)
+    );
+  }
 
-    const drawRoadRect = (x, y, w, h) => {
-      // Dark grassy notched pixel border
-      ctx.fillStyle = edgeGrass;
-      ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
-      // Warm dirt fill
-      ctx.fillStyle = dirtBase;
-      ctx.fillRect(x, y, w, h);
-      // Pixel pebbles scattered deterministically along the road
-      ctx.fillStyle = pebbleCol;
-      for (let px = x + 6; px < x + w - 8; px += 22) {
-        for (let py = y + 5; py < y + h - 6; py += 16) {
-          if (((px * 7 + py * 13) % 5) === 0) {
-            ctx.fillRect(px, py, 6, 4);
-          } else if (((px * 3 + py * 11) % 7) === 0) {
-            ctx.fillRect(px + 4, py + 2, 4, 3);
+  drawConstructionOverlay(ctx, c) {
+    const pad = 6 + Math.sin(this.time * 6) * 2;
+    const x1 = Math.round(c.x - c.w / 2 - pad);
+    const y1 = Math.round(c.y - c.h / 2 - pad);
+    const x2 = Math.round(c.x + c.w / 2 + pad);
+    const y2 = Math.round(c.y + c.h / 2 + pad);
+
+    // Subtle green translucent blueprint glow
+    ctx.fillStyle = 'rgba(105, 219, 124, 0.22)';
+    ctx.fillRect(x1 + 6, y1 + 6, x2 - x1 - 12, y2 - y1 - 12);
+
+    // Official 4 wooden selectbox corners!
+    const s = 2;
+    const tl = assets.get('selectbox_tl');
+    const tr = assets.get('selectbox_tr');
+    const bl = assets.get('selectbox_bl');
+    const br = assets.get('selectbox_br');
+    if (tl) ctx.drawImage(tl, x1, y1, tl.width * s, tl.height * s);
+    if (tr) ctx.drawImage(tr, x2 - tr.width * s, y1, tr.width * s, tr.height * s);
+    if (bl) ctx.drawImage(bl, x1, y2 - bl.height * s, bl.width * s, bl.height * s);
+    if (br) ctx.drawImage(br, x2 - br.width * s, y2 - br.height * s, br.width * s, br.height * s);
+
+    // Official pixel-art greenbar progress indicator below the build
+    const barIdx = Math.min(6, Math.max(0, Math.floor(c.progress * 6.99)));
+    const barImg = assets.get(`greenbar_${barIdx}`);
+    if (barImg) {
+      const bs = 2.6;
+      const bw = barImg.width * bs;
+      const bh = barImg.height * bs;
+      ctx.drawImage(barImg, Math.round(c.x - bw / 2), Math.round(y2 + 6), Math.round(bw), Math.round(bh));
+    }
+  }
+
+  drawDirtTilePatch(ctx, x, y, cols, rows, season) {
+    const T = 32;
+    const ts = assets.get('tileset');
+    const isWinter = season.id === 'winter';
+    const dirtInterior = [
+      [3, 1], [3, 1], [9, 7], [10, 7], [11, 7], [9, 8], [10, 8]
+    ];
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const dx = x + c * T;
+        const dy = y + r * T;
+        if (ts && !isWinter) {
+          const isTop = r === 0;
+          const isBot = r === rows - 1;
+          const isLeft = c === 0;
+          const isRight = c === cols - 1;
+
+          if (isTop && isLeft) this.drawTile(ctx, 5, 34, dx, dy);
+          else if (isTop && isRight) this.drawTile(ctx, 7, 34, dx, dy);
+          else if (isBot && isLeft) this.drawTile(ctx, 5, 36, dx, dy);
+          else if (isBot && isRight) this.drawTile(ctx, 7, 36, dx, dy);
+          else if (isTop) this.drawTile(ctx, 6, 34, dx, dy);
+          else if (isBot) this.drawTile(ctx, 6, 36, dx, dy);
+          else if (isLeft) this.drawTile(ctx, 5, 35, dx, dy);
+          else if (isRight) this.drawTile(ctx, 7, 35, dx, dy);
+          else {
+            const pick = dirtInterior[(c * 5 + r * 11) % dirtInterior.length];
+            this.drawTile(ctx, pick[0], pick[1], dx, dy);
           }
+        } else {
+          ctx.fillStyle = isWinter ? '#c9d7e0' : '#d8a06e';
+          ctx.fillRect(dx, dy, T, T);
         }
       }
-    };
+    }
+  }
 
-    // Main horizontal village avenue
-    drawRoadRect(136, 258, 836, 34);
-    // West avenue down to Galinheiro
-    drawRoadRect(212, 288, 32, 60);
-    // Central-west road down to south avenue
-    drawRoadRect(379, 288, 32, 378);
-    // Branch to Pasto das Vacas
-    drawRoadRect(226, 634, 160, 32);
-    drawRoadRect(226, 598, 32, 42);
-    // South avenue to Sheep & Pigs
-    drawRoadRect(380, 634, 544, 32);
-    drawRoadRect(564, 662, 32, 36);
-    drawRoadRect(892, 662, 32, 36);
-    // Garden gate branch
-    drawRoadRect(638, 288, 32, 44);
-    // Pond pier branch
-    drawRoadRect(939, 288, 32, 168);
-    drawRoadRect(966, 424, 58, 32);
+  drawDirtPaths(ctx, season) {
+    // Official Sunnyside World tile-based dirt roads with notched grassy edges & pebbles!
+    this.drawDirtTilePatch(ctx, 128, 256, 27, 2, season);
+    this.drawDirtTilePatch(ctx, 224, 288, 2, 2, season);
+    this.drawDirtTilePatch(ctx, 384, 288, 2, 12, season);
+    this.drawDirtTilePatch(ctx, 224, 608, 6, 2, season);
+    this.drawDirtTilePatch(ctx, 384, 640, 17, 2, season);
+    this.drawDirtTilePatch(ctx, 928, 288, 2, 6, season);
+    this.drawDirtTilePatch(ctx, 960, 416, 2, 2, season);
   }
 
   drawStoneWall(ctx, x, y, width, gateOffset, gateW) {
-    const drawBlock = (bx, by) => {
-      ctx.fillStyle = 'rgba(0,0,0,0.18)';
-      ctx.fillRect(bx, by + 13, 22, 5);
-      ctx.fillStyle = '#3b251e';
-      ctx.fillRect(bx - 1, by - 1, 24, 16);
-      ctx.fillStyle = '#7c8999';
-      ctx.fillRect(bx, by, 22, 14);
-      ctx.fillStyle = '#a4b2c2';
-      ctx.fillRect(bx + 1, by + 1, 20, 6);
-      ctx.fillStyle = '#606d7d';
-      ctx.fillRect(bx + 4, by + 9, 5, 3);
-      ctx.fillRect(bx + 14, by + 6, 4, 3);
-    };
-    for (let bx = x; bx < x + width; bx += 24) {
-      if (bx > x + gateOffset - gateW / 2 && bx < x + gateOffset + gateW / 2) continue;
-      drawBlock(bx, y);
+    const ts = assets.get('tileset');
+    if (ts) {
+      let idx = 0;
+      for (let bx = x; bx < x + width; bx += 32) {
+        if (bx >= x + gateOffset - gateW / 2 && bx < x + gateOffset + gateW / 2) {
+          this.drawTile(ctx, 46, 2, bx, y);
+        } else {
+          const tileCol = 44 + (idx % 4);
+          this.drawTile(ctx, tileCol, 1, bx, y);
+        }
+        idx++;
+      }
     }
   }
 
   drawBerryBush(ctx, x, y, season) {
+    const ts = assets.get('tileset');
+    if (ts && season.id !== 'winter') {
+      const row = (x + y) % 2 === 0 ? 3 : 5;
+      this.drawTile(ctx, 49, row, x - 24, y - 36, 2, 2, 1.5);
+      return;
+    }
     ctx.fillStyle = 'rgba(0,0,0,0.18)';
     ctx.beginPath(); ctx.ellipse(x, y + 2, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#2d4f28';
-    ctx.beginPath(); ctx.arc(x, y - 6, 13, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = season.id === 'winter' ? '#cbe0eb' : season.id === 'autumn' ? '#b88635' : '#3fa34d';
+    ctx.fillStyle = '#cbe0eb';
     ctx.beginPath(); ctx.arc(x, y - 7, 11, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = season.id === 'winter' ? '#eef8fc' : season.id === 'autumn' ? '#d9a44c' : '#63c74d';
-    ctx.beginPath(); ctx.arc(x - 2, y - 10, 7, 0, Math.PI * 2); ctx.fill();
-    if (season.id !== 'winter') {
-      ctx.fillStyle = '#e63946';
-      ctx.fillRect(x - 6, y - 8, 3, 3);
-      ctx.fillRect(x + 3, y - 10, 3, 3);
-      ctx.fillRect(x + 1, y - 4, 3, 3);
-    }
   }
 
-  drawTreeStump(ctx, x, y, season) {
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.beginPath(); ctx.ellipse(x, y + 3, 12, 4.5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#3b251e';
-    ctx.fillRect(x - 10, y - 12, 20, 15);
-    ctx.fillStyle = '#8b5431';
-    ctx.fillRect(x - 8, y - 8, 16, 9);
-    ctx.fillStyle = '#6b3e22';
-    ctx.fillRect(x - 2, y - 6, 4, 7);
-    ctx.fillStyle = season.id === 'winter' ? '#edf6fa' : '#e6be8a';
-    ctx.fillRect(x - 8, y - 10, 16, 4);
-    ctx.fillStyle = '#c4925c';
-    ctx.fillRect(x - 4, y - 9, 8, 2);
+  drawTreeStump(ctx, x, y, _season) {
+    const ts = assets.get('tileset');
+    if (ts) {
+      this.drawTile(ctx, (x % 2 === 0) ? 31 : 32, 5, x - 16, y - 24, 1, 1, 2);
+    }
   }
 
   drawWoodenFenceBox(ctx, x, y, w, h, gateX = null, gateW = 46) {
-    // Ground shadow under fence
-    ctx.fillStyle = 'rgba(0,0,0,0.16)';
-    ctx.fillRect(x, y + 4, w, 4);
-    ctx.fillRect(x, y + h + 4, w, 4);
-
-    const drawRail = (x1, y1, x2, y2) => {
-      ctx.strokeStyle = '#3b251e';
-      ctx.lineWidth = 8;
-      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-      ctx.strokeStyle = '#c47442';
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-      ctx.strokeStyle = '#eda972';
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(x1, y1 - 1); ctx.lineTo(x2, y2 - 1); ctx.stroke();
-    };
-
-    if (gateX !== null) {
-      drawRail(x, y, gateX - gateW / 2, y);
-      drawRail(gateX + gateW / 2, y, x + w, y);
-    } else {
-      drawRail(x, y, x + w, y);
-    }
-    drawRail(x, y + h, x + w, y + h);
-    drawRail(x, y, x, y + h);
-    drawRail(x + w, y, x + w, y + h);
-
-    const drawPost = (px, py) => {
-      ctx.fillStyle = '#3b251e';
-      ctx.fillRect(Math.round(px - 5), Math.round(py - 11), 10, 18);
-      ctx.fillStyle = '#b8683a';
-      ctx.fillRect(Math.round(px - 3), Math.round(py - 9), 6, 14);
-      ctx.fillStyle = '#f2be8c';
-      ctx.fillRect(Math.round(px - 3), Math.round(py - 9), 6, 4);
-    };
-
-    for (let px = x; px <= x + w; px += 38) {
-      if (gateX === null || Math.abs(px - gateX) >= gateW / 2 - 2) drawPost(px, y);
-      drawPost(px, y + h);
-    }
-    if (gateX !== null) {
-      drawPost(gateX - gateW / 2, y);
-      drawPost(gateX + gateW / 2, y);
-    }
-    for (let py = y + 38; py < y + h - 10; py += 38) {
-      drawPost(x, py);
-      drawPost(x + w, py);
+    const ts = assets.get('tileset');
+    if (ts) {
+      const T = 32;
+      for (let px = x; px < x + w - 12; px += T) {
+        if (gateX === null || Math.abs(px + 16 - gateX) >= gateW / 2) {
+          this.drawTile(ctx, 39, 2, px, y - 16);
+        }
+        this.drawTile(ctx, 39, 2, px, y + h - 16);
+      }
+      for (let py = y; py < y + h - 12; py += T) {
+        this.drawTile(ctx, 40, 2, x - 14, py - 8);
+        this.drawTile(ctx, 40, 2, x + w - 18, py - 8);
+      }
     }
   }
 
@@ -2342,11 +2383,11 @@ export class MobileFarmGame {
     ctx.lineTo(x + 32, y - 22);
     ctx.closePath();
     ctx.fill();
-    // Water trough
-    ctx.fillStyle = '#6b4322';
-    ctx.fillRect(z.x + 150, z.y + 26, 38, 16);
-    ctx.fillStyle = '#5bbce6';
-    ctx.fillRect(z.x + 154, z.y + 29, 30, 10);
+    // Official water trough from tileset (37..38, 17)
+    const ts = assets.get('tileset');
+    if (ts) {
+      this.drawTile(ctx, 37, 17, z.x + 148, z.y + 22, 2, 1, 1.8);
+    }
   }
 
   drawSheepShelter(ctx, z, season) {
@@ -2404,75 +2445,62 @@ export class MobileFarmGame {
     const fy = f.y - 38;
     const fw = f.cols * f.spacingX + 18;
     const fh = 4 * f.spacingY + 18;
-    // Continuous Sunnyside-style tilled earth patch under the 4x4 plots!
-    ctx.fillStyle = season.id === 'winter' ? '#9eb8c7' : '#3f9937';
-    ctx.beginPath(); ctx.roundRect(fx + 6, fy + 6, fw - 12, fh - 12, 10); ctx.fill();
-    ctx.fillStyle = season.id === 'winter' ? '#c9d7e0' : '#d8a06e';
-    ctx.beginPath(); ctx.roundRect(fx + 9, fy + 9, fw - 18, fh - 18, 8); ctx.fill();
-
+    // Continuous official Sunnyside dirt patch under the 4x4 garden!
+    this.drawDirtTilePatch(ctx, fx + 4, fy + 4, 9, 8, season);
     this.drawWoodenFenceBox(ctx, fx, fy, fw, fh, fx + fw / 2, 52);
-
-    // Pixel-outlined wooden sign post beside garden gate
-    const sx = fx + fw / 2 + 40;
-    const sy = fy - 4;
-    ctx.fillStyle = '#3b251e';
-    ctx.fillRect(sx - 3, sy - 10, 6, 15);
-    ctx.fillRect(sx - 12, sy - 20, 24, 13);
-    ctx.fillStyle = '#d49a6a';
-    ctx.fillRect(sx - 10, sy - 18, 20, 9);
-    ctx.fillStyle = '#8b5431';
-    ctx.fillRect(sx - 7, sy - 15, 14, 2);
-    ctx.fillRect(sx - 7, sy - 12, 10, 2);
   }
 
   drawPondWater(ctx) {
     const pond = ZONES.pond;
+    const ts = assets.get('tileset');
+    const building = this.getConstruction('pond');
+
     if (!this.state.upgrades.pond) {
-      ctx.fillStyle = 'rgba(20, 133, 214, 0.38)';
-      ctx.beginPath(); ctx.ellipse(pond.x, pond.y, 48, 32, 0, 0, Math.PI * 2); ctx.fill();
+      if (ts) {
+        this.drawTile(ctx, 11, 18, pond.x - 32, pond.y - 32, 2, 2, 2);
+      }
       return;
     }
 
-    // Sunnyside-style grassy rim + earthy bank cliff + crisp blue water + white shoreline foam!
-    ctx.fillStyle = '#3f9937';
-    ctx.beginPath(); ctx.ellipse(pond.x, pond.y, pond.rx + 12, pond.ry + 10, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#b06c41';
-    ctx.beginPath(); ctx.ellipse(pond.x, pond.y + 4, pond.rx + 7, pond.ry + 6, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#e8f6ff';
-    ctx.beginPath(); ctx.ellipse(pond.x, pond.y + 6, pond.rx + 2, pond.ry + 1, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#1485d6';
-    ctx.beginPath(); ctx.ellipse(pond.x, pond.y + 7, pond.rx - 2, pond.ry - 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    if (building) ctx.globalAlpha = 0.55;
 
-    // Deep water patches & animated shimmer
-    ctx.fillStyle = '#0f6cb8';
-    ctx.beginPath(); ctx.ellipse(pond.x - 16, pond.y + 12, 46, 20, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(pond.x + 34, pond.y - 10, 32, 14, 0, 0, Math.PI * 2); ctx.fill();
+    // Authentic Sunnyside World tiled lake (8x6 tiles = 256x192px) with cliff bank, white foam & official wooden pier!
+    const cols = 8;
+    const rows = 6;
+    const T = 32;
+    const lx = Math.round(pond.x - (cols * T) / 2);
+    const ly = Math.round(pond.y - (rows * T) / 2);
 
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    const sx1 = pond.x - 28 + Math.sin(this.time * 2.1) * 10;
-    const sx2 = pond.x + 24 + Math.cos(this.time * 1.8) * 10;
-    ctx.fillRect(Math.round(sx1), pond.y - 18, 22, 3);
-    ctx.fillRect(Math.round(sx2), pond.y + 28, 18, 3);
+    if (ts) {
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const dx = lx + c * T;
+          const dy = ly + r * T;
+          const wc = 11 + (c % 4);
+          const wr = 18 + (r % 4);
+          this.drawTile(ctx, wc, wr, dx, dy);
+        }
+      }
+      // Sunnyside pixel-art top earth cliff + grass lip + white water foam
+      ctx.fillStyle = '#3f9937';
+      ctx.fillRect(lx - 4, ly - 8, cols * T + 8, 8);
+      ctx.fillStyle = '#b06c41';
+      ctx.fillRect(lx, ly, cols * T, 14);
+      ctx.fillStyle = '#8b4e2b';
+      ctx.fillRect(lx, ly + 10, cols * T, 4);
+      ctx.fillStyle = '#e8f6ff';
+      ctx.fillRect(lx, ly + 14, cols * T, 4);
+      // Left, Right & Bottom grass borders
+      ctx.fillStyle = '#3f9937';
+      ctx.fillRect(lx - 4, ly, 6, rows * T + 4);
+      ctx.fillRect(lx + cols * T - 2, ly, 6, rows * T + 4);
+      ctx.fillRect(lx - 4, ly + rows * T - 2, cols * T + 8, 6);
 
-    // Sunnyside pixel-outlined wooden pier with posts
-    const px0 = ZONES.pier.x - 30;
-    const py0 = ZONES.pier.y - 16;
-    ctx.fillStyle = '#3b251e';
-    ctx.fillRect(px0 - 2, py0 - 2, 64, 36);
-    ctx.fillStyle = '#8b5431';
-    ctx.fillRect(px0, py0, 60, 32);
-    for (let px = px0 + 2; px < px0 + 58; px += 12) {
-      ctx.fillStyle = '#d49a6a';
-      ctx.fillRect(px, py0 + 2, 9, 28);
-      ctx.fillStyle = '#edc398';
-      ctx.fillRect(px, py0 + 2, 9, 5);
+      // Official wooden bridge/pier from tileset (39..41, 5..6)
+      this.drawTile(ctx, 39, 5, ZONES.pier.x - 36, ZONES.pier.y - 26, 3, 2, 1.8);
     }
-    // Pier corner posts
-    for (const [cx, cy] of [[px0 + 2, py0 - 2], [px0 + 52, py0 - 2], [px0 + 2, py0 + 24], [px0 + 52, py0 + 24]]) {
-      ctx.fillStyle = '#3b251e'; ctx.fillRect(cx - 1, cy - 1, 9, 11);
-      ctx.fillStyle = '#c47442'; ctx.fillRect(cx, cy, 7, 9);
-      ctx.fillStyle = '#f2be8c'; ctx.fillRect(cx, cy, 7, 3);
-    }
+    ctx.restore();
   }
 
   drawPlots(ctx) {
@@ -2528,32 +2556,17 @@ export class MobileFarmGame {
     }
   }
 
-  drawWell(ctx, wx, wy, season) {
-    ctx.fillStyle = 'rgba(0,0,0,0.2)';
-    ctx.beginPath(); ctx.ellipse(wx, wy + 5, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#3b251e';
-    ctx.beginPath(); ctx.ellipse(wx, wy, 18, 12, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#7c8999';
-    ctx.beginPath(); ctx.ellipse(wx, wy - 1, 16, 10, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#a4b2c2';
-    ctx.beginPath(); ctx.ellipse(wx, wy - 5, 15, 8, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#1485d6';
-    ctx.beginPath(); ctx.ellipse(wx, wy - 5, 10, 5, 0, 0, Math.PI * 2); ctx.fill();
-
-    ctx.fillStyle = '#3b251e';
-    ctx.fillRect(wx - 15, wy - 31, 6, 26);
-    ctx.fillRect(wx + 9, wy - 31, 6, 26);
-    ctx.fillStyle = '#c47442';
-    ctx.fillRect(wx - 14, wy - 30, 4, 24);
-    ctx.fillRect(wx + 10, wy - 30, 4, 24);
-
-    ctx.fillStyle = '#3b251e';
-    ctx.beginPath(); ctx.moveTo(wx - 21, wy - 25); ctx.lineTo(wx, wy - 42); ctx.lineTo(wx + 21, wy - 25); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#0096d6';
-    ctx.beginPath(); ctx.moveTo(wx - 18, wy - 26); ctx.lineTo(wx, wy - 39); ctx.lineTo(wx + 18, wy - 26); ctx.closePath(); ctx.fill();
+  drawWell(ctx, wx, wy, _season) {
+    const ts = assets.get('tileset');
+    if (ts) {
+      this.drawTile(ctx, 40, 19, wx - 24, wy - 34, 2, 2, 1.6);
+    }
   }
 
   drawCottage(ctx, cx, cy, night, season, someoneResting, hasSmoke, roofStyle = 'blue') {
+    const isBuilding = roofStyle === 'red' && Boolean(this.getConstruction('cottage'));
+    ctx.save();
+    if (isBuilding) ctx.globalAlpha = 0.55;
     // Authentic Sunnyside World house: dark pixel outline, wooden plank walls, cream corner trim, tiled colored roof & stone chimney!
     ctx.fillStyle = 'rgba(0,0,0,0.22)';
     ctx.beginPath(); ctx.ellipse(cx, cy + 8, 42, 13, 0, 0, Math.PI * 2); ctx.fill();
@@ -2630,12 +2643,15 @@ export class MobileFarmGame {
       ctx.fillStyle = '#fff9d6';
       ctx.fillText('💤', Math.round(cx - 12), Math.round(cy - 76 + bob));
     }
+    ctx.restore();
   }
 
   drawWindmill(ctx, mx, my, season) {
+    const isBuilding = Boolean(this.getConstruction('windmill'));
+    ctx.save();
+    if (isBuilding) ctx.globalAlpha = 0.55;
     ctx.fillStyle = 'rgba(0,0,0,0.22)';
     ctx.beginPath(); ctx.ellipse(mx, my + 8, 26, 9, 0, 0, Math.PI * 2); ctx.fill();
-    // Outlined wooden tower
     ctx.fillStyle = '#3b251e'; ctx.fillRect(mx - 19, my - 64, 38, 68);
     ctx.fillStyle = '#d99b66'; ctx.fillRect(mx - 17, my - 62, 34, 64);
     ctx.fillStyle = '#f5dfc0';
@@ -2643,18 +2659,21 @@ export class MobileFarmGame {
     ctx.fillRect(mx + 13, my - 62, 4, 64);
     ctx.fillStyle = '#b87644';
     for (let py = my - 54; py < my; py += 8) ctx.fillRect(mx - 13, py, 26, 2);
-    // Door
     ctx.fillStyle = '#3b251e'; ctx.fillRect(mx - 7, my - 20, 14, 22);
     ctx.fillStyle = '#6b3e22'; ctx.fillRect(mx - 5, my - 18, 10, 20);
-    // Orange tiled Sunnyside roof
     ctx.fillStyle = '#3b251e';
     ctx.beginPath(); ctx.moveTo(mx - 23, my - 58); ctx.lineTo(mx, my - 80); ctx.lineTo(mx + 23, my - 58); ctx.closePath(); ctx.fill();
     ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#f48c06';
     ctx.beginPath(); ctx.moveTo(mx - 20, my - 60); ctx.lineTo(mx, my - 77); ctx.lineTo(mx + 20, my - 60); ctx.closePath(); ctx.fill();
     drawStripFrame(ctx, assets.get('windmill'), this.time * (this.isRaining ? 9 : 6), 9, mx, my - 12, 1.02, false);
+    ctx.restore();
   }
 
   drawCampfire(ctx, fx, fy, _night, _season) {
+    const ts = assets.get('tileset');
+    if (ts) {
+      this.drawTile(ctx, 37, 21, fx - 24, fy - 14, 2, 1, 1.5);
+    }
     drawStripFrame(ctx, assets.get('fire'), this.time * 7, 4, fx, fy + 4, 2.2, false);
   }
 

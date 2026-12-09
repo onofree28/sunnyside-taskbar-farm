@@ -200,6 +200,7 @@ class AssetStore {
     tasks.push(this.loadImage('animal_duck', 'Elements/Animals/spr_deco_duck_01_strip4.png'));
 
     // Scenery & VFX
+    tasks.push(this.loadImage('tileset', 'Tileset/spr_tileset_sunnysideworld_16px.png'));
     tasks.push(this.loadImage('windmill', 'Elements/Other/spr_deco_windmill_withshadow_strip9.png'));
     tasks.push(this.loadImage('coracle', 'Elements/Other/spr_deco_coracle_strip4.png'));
     tasks.push(this.loadImage('tree_01', 'Elements/Plants/spr_deco_tree_01_strip4.png'));
@@ -212,7 +213,14 @@ class AssetStore {
     tasks.push(this.loadImage('fire', 'Elements/VFX/Fire/spr_deco_fire_02_strip4.png'));
     tasks.push(this.loadImage('smoke', 'Elements/VFX/Chimney Smoke/chimneysmoke_01_strip30.png'));
 
-    // UI expressions & icons
+    // UI expressions, construction corners, progress bars & icons
+    tasks.push(this.loadImage('selectbox_tl', 'UI/selectbox_tl.png'));
+    tasks.push(this.loadImage('selectbox_tr', 'UI/selectbox_tr.png'));
+    tasks.push(this.loadImage('selectbox_bl', 'UI/selectbox_bl.png'));
+    tasks.push(this.loadImage('selectbox_br', 'UI/selectbox_br.png'));
+    for (let g = 0; g <= 6; g++) {
+      tasks.push(this.loadImage(`greenbar_${g}`, `UI/greenbar_0${g}.png`));
+    }
     tasks.push(this.loadImage('expr_love', 'UI/expression_love.png'));
     tasks.push(this.loadImage('expr_working', 'UI/expression_working.png'));
     tasks.push(this.loadImage('expr_alerted', 'UI/expression_alerted.png'));
