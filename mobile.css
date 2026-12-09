@@ -35,6 +35,34 @@ html, body {
   height: 100%;
   display: block;
   image-rendering: pixelated;
+  cursor: url("Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/cursor_01.png") 4 2, pointer;
+}
+
+#game-canvas:active {
+  cursor: url("Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/hand_closed_01.png") 8 8, grabbing;
+}
+
+.px-icon {
+  width: 17px;
+  height: 17px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.px-icon.sm {
+  width: 14px;
+  height: 14px;
+}
+
+.px-icon.dock-px {
+  width: 22px;
+  height: 22px;
+}
+
+.mood-chip {
+  padding: 4px 7px;
 }
 
 /* Barra superior flutuante translúcida */

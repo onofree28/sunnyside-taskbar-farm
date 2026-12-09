@@ -996,6 +996,10 @@ export class MobileFarmGame {
     const restingNow = this.isRestTime();
     if (this.wasNight && !restingNow) {
       this.restedBuffTimer = 75;
+      for (const w of this.workers) {
+        w.expression = 'expr_love';
+        w.expressionTimer = 2.6;
+      }
       if (this.callbacks.onToast) this.callbacks.onToast('☀️ Amanheceu! Fazendeiros descansados (+25% velocidade).');
     }
     this.wasNight = restingNow;
@@ -1973,6 +1977,13 @@ export class MobileFarmGame {
       ? structures[Math.floor(Math.random() * structures.length)]
       : null;
 
+    // Alert workers with "!" bubble when raiders enter the farm!
+    for (const w of this.workers) {
+      if (!w.resting) {
+        w.expression = 'expr_alerted';
+        w.expressionTimer = 1.8;
+      }
+    }
     this.visitors.push({
       kind, isBoss, hp: maxHp, maxHp,
       scale: isBoss ? 2.5 : 1.95,
@@ -2762,27 +2773,30 @@ export class MobileFarmGame {
       });
     }
 
-    // Lumberjack & Miner workers
+    // Lumberjack & Miner workers (with official sweat/confused expressions!)
     if ((this.state.upgrades.lumberjack || 0) > 0 && !this.lumberjack.resting) {
       const l = this.lumberjack;
+      const lumExpr = l.anim === 'axe' ? 'expr_stress' : (l.anim === 'idle' ? 'expr_confused' : null);
       renderList.push({
         y: l.y,
-        draw: () => this.drawHuman(ctx, l.x, l.y, l.anim, l.animTime, 'mophair', l.facingLeft, 2.0, null, null)
+        draw: () => this.drawHuman(ctx, l.x, l.y, l.anim, l.animTime, 'mophair', l.facingLeft, 2.0, null, lumExpr)
       });
     }
     if ((this.state.upgrades.miner || 0) > 0 && !this.miner.resting) {
       const m = this.miner;
+      const minExpr = m.anim === 'mining' ? 'expr_stress' : (m.anim === 'idle' ? 'expr_confused' : null);
       renderList.push({
         y: m.y,
-        draw: () => this.drawHuman(ctx, m.x, m.y, m.anim, m.animTime, 'bowlhair', m.facingLeft, 2.0, null, null)
+        draw: () => this.drawHuman(ctx, m.x, m.y, m.anim, m.animTime, 'bowlhair', m.facingLeft, 2.0, null, minExpr)
       });
     }
 
-    // Guard
+    // Guard (shows official anger/attack expression when chasing/fighting raiders!)
     if ((this.state.upgrades.guard || 0) > 0) {
+      const guardExpr = (this.guard.anim === 'attack' || this.guard.anim === 'run') ? 'expr_attack' : null;
       renderList.push({
         y: this.guard.y,
-        draw: () => this.drawHuman(ctx, this.guard.x, this.guard.y, this.guard.anim, this.guard.animTime, 'spikeyhair', this.guard.facingLeft, 2.05, null, null)
+        draw: () => this.drawHuman(ctx, this.guard.x, this.guard.y, this.guard.anim, this.guard.animTime, 'spikeyhair', this.guard.facingLeft, 2.05, null, guardExpr)
       });
     }
 
@@ -3755,17 +3769,14 @@ export class MobileFarmGame {
 
     if (m.state === 'shop' && !m.bought) {
       const bob = Math.sin(this.time * 6) * 3;
-      ctx.fillStyle = '#fff5cc';
-      ctx.strokeStyle = '#a86f18';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(Math.round(m.x - 14), Math.round(m.y - 58 + bob), 28, 20, 7);
-      ctx.fill();
-      ctx.stroke();
-      ctx.font = 'bold 12px "Segoe UI", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#7c4a03';
-      ctx.fillText('★', Math.round(m.x), Math.round(m.y - 44 + bob));
+      const chat = assets.get('expr_chat');
+      const ind = assets.get('ui_indicator');
+      if (chat) {
+        ctx.drawImage(chat, Math.round(m.x - chat.width), Math.round(m.y - 54 + bob), chat.width * 2, chat.height * 2);
+      }
+      if (ind) {
+        ctx.drawImage(ind, Math.round(m.x - ind.width), Math.round(m.y - 72 + bob * 1.4), ind.width * 2, ind.height * 2);
+      }
     }
   }
 
@@ -3822,6 +3833,10 @@ export class MobileFarmGame {
       ctx.fillRect(Math.round(v.x - bw / 2 - 1), Math.round(barY - 1), bw + 2, bh + 2);
       ctx.fillStyle = v.isBoss ? '#c77dff' : '#ef476f';
       ctx.fillRect(Math.round(v.x - bw / 2), Math.round(barY), Math.round(bw * (v.hp / v.maxHp)), bh);
+      if (v.state === 'sabotaging') {
+        const atk = assets.get('expr_attack');
+        if (atk) ctx.drawImage(atk, Math.round(v.x + bw / 2 + 2), Math.round(barY - 10), atk.width * 1.8, atk.height * 1.8);
+      }
     }
   }
 

@@ -226,12 +226,15 @@ class AssetStore {
       tasks.push(this.loadImage(`redbar_${g}`, `UI/redbar_0${g}.png`));
     }
     tasks.push(this.loadImage('ui_itemdisc', 'UI/itemdisc_01.png'));
+    tasks.push(this.loadImage('ui_indicator', 'UI/indicator.png'));
     tasks.push(this.loadImage('fire_small', 'Elements/VFX/Fire/spr_deco_fire_02_strip4.png'));
     tasks.push(this.loadImage('expr_love', 'UI/expression_love.png'));
     tasks.push(this.loadImage('expr_working', 'UI/expression_working.png'));
     tasks.push(this.loadImage('expr_alerted', 'UI/expression_alerted.png'));
     tasks.push(this.loadImage('expr_attack', 'UI/expression_attack.png'));
     tasks.push(this.loadImage('expr_stress', 'UI/expression_stress.png'));
+    tasks.push(this.loadImage('expr_chat', 'UI/expression_chat.png'));
+    tasks.push(this.loadImage('expr_confused', 'UI/expression_confused.png'));
     tasks.push(this.loadImage('icon_water', 'UI/water.png'));
     tasks.push(this.loadImage('icon_plant', 'UI/plant.png'));
     tasks.push(this.loadImage('icon_basket', 'UI/basket.png'));

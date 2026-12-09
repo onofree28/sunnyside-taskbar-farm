@@ -23,13 +23,22 @@
   <header class="topbar">
     <div class="top-left">
       <span id="stat-season" class="pill-chip">🌸</span>
+      <span id="stat-mood" class="pill-chip mood-chip" title="Humor da Fazenda">
+        <img id="stat-mood-img" class="px-icon" src="Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/happiness_01.png" alt="Humor" />
+      </span>
       <span id="stat-prestige" class="prestige-pill hidden"></span>
       <div class="pill-chip gold-chip">
         <span class="coin-dot"></span>
         <span id="stat-gold">0</span>g
       </div>
-      <div class="pill-chip res-chip" title="Lenha do Bosque">🪵 <span id="stat-wood">0</span></div>
-      <div class="pill-chip res-chip" title="Pedra da Pedreira">🪨 <span id="stat-stone">0</span></div>
+      <div class="pill-chip res-chip" title="Lenha do Bosque">
+        <img class="px-icon" src="Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/Elements/Crops/wood.png" alt="Lenha" />
+        <span id="stat-wood">0</span>
+      </div>
+      <div class="pill-chip res-chip" title="Pedra da Pedreira">
+        <img class="px-icon" src="Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/Elements/Crops/rock.png" alt="Pedra" />
+        <span id="stat-stone">0</span>
+      </div>
       <div class="pill-chip lvl-chip">
         <span>Lv.<strong id="stat-level">1</strong></span>
         <span class="xp-bar"><span id="stat-xp-fill"></span></span>
@@ -39,8 +48,12 @@
       <button id="btn-merchant-alert" class="merchant-pill hidden">🛒 Oferta!</button>
     </div>
     <div class="top-actions">
-      <button id="btn-weather" class="icon-btn active" aria-label="Clima">🌦️</button>
-      <button id="btn-goblin" class="icon-btn active" aria-label="Visitantes">👺</button>
+      <button id="btn-weather" class="icon-btn active" aria-label="Clima">
+        <img class="px-icon" src="Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/water.png" alt="Clima" />
+      </button>
+      <button id="btn-goblin" class="icon-btn active" aria-label="Visitantes">
+        <img class="px-icon" src="Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/sword.png" alt="Invasores" />
+      </button>
       <button id="btn-mute" class="icon-btn active" aria-label="Som">🔊</button>
     </div>
   </header>
@@ -49,7 +62,9 @@
   <div class="cam-controls">
     <button id="btn-zoom-in" class="cam-btn" aria-label="Aproximar">+</button>
     <button id="btn-zoom-out" class="cam-btn" aria-label="Afastar">−</button>
-    <button id="btn-center" class="cam-btn" aria-label="Centralizar fazenda">🎯</button>
+    <button id="btn-center" class="cam-btn" aria-label="Centralizar fazenda">
+      <img class="px-icon" src="Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/search.png" alt="Centralizar" />
+    </button>
   </div>
 
   <div id="pan-hint" class="pan-hint">Arraste o mapa para explorar a fazenda</div>
@@ -60,7 +75,9 @@
     <div class="merchant-card">
       <div class="merchant-head">
         <strong>🛒 Mercador Viajante</strong>
-        <button id="btn-close-merchant" class="sheet-close" aria-label="Fechar">✕</button>
+        <button id="btn-close-merchant" class="sheet-close" aria-label="Fechar">
+          <img class="px-icon sm" src="Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/cancel.png" alt="Fechar" />
+        </button>
       </div>
       <div id="merchant-title" class="merchant-title"></div>
       <div id="merchant-desc" class="merchant-desc"></div>
@@ -75,18 +92,30 @@
   <aside id="sheet" class="sheet hidden">
     <div class="sheet-header">
       <strong id="sheet-title">Sementes</strong>
-      <button id="btn-close-sheet" class="sheet-close" aria-label="Fechar">✕</button>
+      <button id="btn-close-sheet" class="sheet-close" aria-label="Fechar">
+        <img class="px-icon sm" src="Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/cancel.png" alt="Fechar" />
+      </button>
     </div>
     <div id="panel-content" class="panel-content"></div>
   </aside>
 
   <!-- Barra de ações flutuante na base -->
   <nav class="bottom-dock">
-    <button class="dock-btn" data-tab="crops">🌱<span>Sementes</span></button>
-    <button class="dock-btn" data-tab="upgrades">⚒️<span>Melhorias</span></button>
-    <button class="dock-btn" data-tab="farm">🏡<span>Fazenda</span></button>
+    <button class="dock-btn" data-tab="crops">
+      <img class="px-icon dock-px" src="Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/plant.png" alt="" />
+      <span>Sementes</span>
+    </button>
+    <button class="dock-btn" data-tab="upgrades">
+      <img class="px-icon dock-px" src="Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/hammer.png" alt="" />
+      <span>Melhorias</span>
+    </button>
+    <button class="dock-btn" data-tab="farm">
+      <img class="px-icon dock-px" src="Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/shovel.png" alt="" />
+      <span>Fazenda</span>
+    </button>
     <button class="dock-btn" data-tab="quests">
-      📋<span>Pedidos</span>
+      <img class="px-icon dock-px" src="Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/UI/basket.png" alt="" />
+      <span>Pedidos</span>
       <span id="quest-dot" class="quest-dot hidden"></span>
     </button>
   </nav>

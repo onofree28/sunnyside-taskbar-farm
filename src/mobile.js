@@ -28,6 +28,8 @@ const toastEl = document.getElementById('toast');
 const statGoldEl = document.getElementById('stat-gold');
 const statWoodEl = document.getElementById('stat-wood');
 const statStoneEl = document.getElementById('stat-stone');
+const statMoodImg = document.getElementById('stat-mood-img');
+const statMoodEl = document.getElementById('stat-mood');
 const statLevelEl = document.getElementById('stat-level');
 const statSeasonEl = document.getElementById('stat-season');
 const statPrestigeEl = document.getElementById('stat-prestige');
@@ -135,6 +137,28 @@ function updateHud() {
   const season = game.getSeason();
   statSeasonEl.textContent = season.icon;
   statSeasonEl.title = `${season.name}: ${season.desc}`;
+
+  // Official Sunnyside farm mood face (happiness_01..04)
+  if (statMoodImg && statMoodEl) {
+    const damagedCount = Object.keys(game.damagedStructures || {}).length;
+    const activeRaid = game.hasActiveRaiders();
+    const weedsOrDry = game.plots.filter((p) => p.state === 'weed' || (p.state === 'growing' && !p.watered)).length;
+    let moodFile = 'happiness_01.png';
+    let moodLabel = 'Fazenda feliz e produtiva!';
+    if (activeRaid) {
+      moodFile = 'happiness_04.png';
+      moodLabel = 'Invasão ativa na fazenda!';
+    } else if (damagedCount >= 2) {
+      moodFile = 'happiness_03.png';
+      moodLabel = `${damagedCount} estruturas precisam de reparo`;
+    } else if (damagedCount === 1 || weedsOrDry >= 6) {
+      moodFile = 'happiness_02.png';
+      moodLabel = damagedCount === 1 ? '1 estrutura danificada' : 'Alguns canteiros precisam de atenção';
+    }
+    const nextSrc = getUiIconPath(moodFile);
+    if (!statMoodImg.src.endsWith(moodFile)) statMoodImg.src = nextSrc;
+    statMoodEl.title = moodLabel;
+  }
 
   if ((s.prestigeCount || 0) > 0) {
     statPrestigeEl.textContent = `⭐T${s.prestigeCount + 1}`;
@@ -279,7 +303,11 @@ function renderPanel() {
       `;
       const btn = document.createElement('button');
       btn.className = 'buy-btn';
-      btn.textContent = maxed ? 'Máx' : `${cost}g`;
+      if (maxed) {
+        btn.innerHTML = `<img class="px-icon sm" src="${getUiIconPath('confirm.png')}" alt="Máx" />`;
+      } else {
+        btn.textContent = `${cost}g`;
+      }
       btn.disabled = maxed || !canAfford;
       btn.addEventListener('click', () => {
         if (game.buyUpgrade(def.id)) renderPanel();
