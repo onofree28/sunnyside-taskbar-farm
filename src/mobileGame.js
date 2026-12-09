@@ -44,15 +44,15 @@ const ZONES = {
   well: { x: 535, y: 210 },
   campfire: { x: 615, y: 228 },
   crate: { x: 695, y: 226 },
-  fieldOrigin: { x: 555, y: 365, cols: 4, spacingX: 66, spacingY: 56 },
+  fieldOrigin: { x: 547, y: 382, cols: 4, spacingX: 62, spacingY: 54 },
   animalZones: {
-    chicken: { x: 115, y: 345, w: 225, h: 175, label: 'Galinheiro', keeperUpgrade: 'keeperChicken', hair: 'longhair' },
-    cow: { x: 115, y: 600, w: 255, h: 195, label: 'Pasto das Vacas', keeperUpgrade: 'keeperCow', hair: 'bowlhair' },
-    sheep: { x: 455, y: 695, w: 250, h: 185, label: 'Aprisco das Ovelhas', keeperUpgrade: 'keeperSheep', hair: 'curlyhair' },
-    pig: { x: 785, y: 695, w: 245, h: 185, label: 'Curral dos Porcos', keeperUpgrade: 'keeperPig', hair: 'shorthair' }
+    chicken: { x: 96, y: 352, w: 256, h: 160, label: 'Galinheiro', keeperUpgrade: 'keeperChicken', hair: 'longhair' },
+    cow: { x: 96, y: 608, w: 256, h: 192, label: 'Pasto das Vacas', keeperUpgrade: 'keeperCow', hair: 'bowlhair' },
+    sheep: { x: 448, y: 704, w: 256, h: 192, label: 'Aprisco das Ovelhas', keeperUpgrade: 'keeperSheep', hair: 'curlyhair' },
+    pig: { x: 768, y: 704, w: 256, h: 192, label: 'Curral dos Porcos', keeperUpgrade: 'keeperPig', hair: 'shorthair' }
   },
-  pond: { x: 1145, y: 440, rx: 122, ry: 90 },
-  pier: { x: 1020, y: 440 }
+  pond: { x: 1152, y: 448, rx: 122, ry: 90 },
+  pier: { x: 1024, y: 448 }
 };
 
 // Warm wooden lampposts scattered across trails, gates, village and pier
@@ -62,12 +62,12 @@ const LAMPS = [
   { x: 485, y: 252 },
   { x: 655, y: 252 },
   { x: 845, y: 252 },
-  { x: 268, y: 332 }, // Galinheiro gate
-  { x: 280, y: 586 }, // Pasto das Vacas gate
-  { x: 540, y: 682 }, // Aprisco das Ovelhas gate
-  { x: 870, y: 682 }, // Curral dos Porcos gate
+  { x: 274, y: 342 }, // Galinheiro gate
+  { x: 274, y: 598 }, // Pasto das Vacas gate
+  { x: 626, y: 694 }, // Aprisco das Ovelhas gate
+  { x: 946, y: 694 }, // Curral dos Porcos gate
   { x: 960, y: 405 }, // Pond pier path
-  { x: 695, y: 318 }  // Garden gate
+  { x: 690, y: 342 }  // Garden gate
 ];
 
 const BORDER_TREES = [
@@ -148,14 +148,18 @@ function markDirtRect(c0, r0, w, h) {
     }
   }
 }
-markDirtRect(4, 8, 27, 2);   // Main east-west village road
-markDirtRect(7, 10, 2, 1);   // Spur to Galinheiro gate
-markDirtRect(12, 10, 2, 12); // West-center north-south avenue
-markDirtRect(7, 18, 5, 2);   // Spur to Pasto das Vacas gate
-markDirtRect(12, 20, 17, 2); // South avenue to Ovelhas & Porcos
-markDirtRect(29, 10, 2, 5);  // East path down toward Pond
-markDirtRect(31, 13, 1, 2);  // Short pier approach
-markDirtRect(16, 10, 9, 8);  // 4x4 Garden earth patch
+markDirtRect(4, 8, 27, 2);   // Main east-west village road (r8..r9)
+markDirtRect(6, 10, 2, 1);   // Spur straight into Galinheiro gate (c6..c7 -> r11)
+markDirtRect(12, 10, 2, 11); // West-center north-south avenue (c12..c13, r10..r20)
+markDirtRect(6, 17, 6, 1);   // Branch toward Pasto das Vacas (c6..c11, r17)
+markDirtRect(6, 18, 2, 1);   // Spur straight into Pasto das Vacas gate (c6..c7 -> r19)
+markDirtRect(12, 19, 17, 2); // South avenue (c12..c28, r19..r20)
+markDirtRect(17, 21, 2, 1);  // Spur straight into Aprisco das Ovelhas gate (c17..c18 -> r22)
+markDirtRect(27, 21, 2, 1);  // Spur straight into Curral dos Porcos gate (c27..c28 -> r22)
+markDirtRect(29, 10, 2, 5);  // East path down toward Pond (c29..c30, r10..r14)
+markDirtRect(31, 13, 1, 2);  // Short pier approach (c31, r13..r14)
+markDirtRect(19, 10, 2, 1);  // Spur straight into 4x4 Garden gate (c19..c20 -> r11)
+markDirtRect(16, 11, 8, 7);  // 4x4 Garden earth patch (c16..c23, r11..r17)
 
 function isDirtTile(c, r) {
   if (r < 0 || r >= GRID_ROWS || c < 0 || c >= GRID_COLS) return false;
@@ -2431,7 +2435,7 @@ export class MobileFarmGame {
     for (let i = 0; i < 8; i++) {
       ctx.fillRect(ch.x + 28 + (i * 23) % (ch.w - 50), ch.y + 58 + (i * 37) % (ch.h - 75), 9, 3);
     }
-    this.drawWoodenFenceBox(ctx, ch.x, ch.y, ch.w, ch.h, ch.x + ch.w / 2, 46);
+    this.drawWoodenFenceBox(ctx, ch.x, ch.y, ch.w, ch.h, ch.x + ch.w / 2, 64);
 
     // 2. Pasto das Vacas (seasonal lush grass / autumn / snow!)
     const cw = ZONES.animalZones.cow;
@@ -2441,7 +2445,7 @@ export class MobileFarmGame {
         ? 'rgba(186, 148, 72, 0.45)'
         : 'rgba(104, 174, 80, 0.42)';
     ctx.beginPath(); ctx.roundRect(cw.x, cw.y, cw.w, cw.h, 12); ctx.fill();
-    this.drawWoodenFenceBox(ctx, cw.x, cw.y, cw.w, cw.h, cw.x + cw.w / 2, 46);
+    this.drawWoodenFenceBox(ctx, cw.x, cw.y, cw.w, cw.h, cw.x + cw.w / 2, 64);
 
     // 3. Aprisco das Ovelhas (soft clover / winter frost)
     const sh = ZONES.animalZones.sheep;
@@ -2451,7 +2455,7 @@ export class MobileFarmGame {
         ? 'rgba(194, 160, 88, 0.42)'
         : 'rgba(116, 184, 92, 0.4)';
     ctx.beginPath(); ctx.roundRect(sh.x, sh.y, sh.w, sh.h, 12); ctx.fill();
-    this.drawWoodenFenceBox(ctx, sh.x, sh.y, sh.w, sh.h, sh.x + sh.w / 2, 46);
+    this.drawWoodenFenceBox(ctx, sh.x, sh.y, sh.w, sh.h, sh.x + sh.w / 2, 64);
 
     // 4. Curral dos Porcos (dirt + cozy mud puddle!)
     const pg = ZONES.animalZones.pig;
@@ -2462,7 +2466,7 @@ export class MobileFarmGame {
     ctx.beginPath(); ctx.ellipse(pg.x + 150, pg.y + 115, 42, 24, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#946542';
     ctx.beginPath(); ctx.ellipse(pg.x + 146, pg.y + 112, 28, 15, 0, 0, Math.PI * 2); ctx.fill();
-    this.drawWoodenFenceBox(ctx, pg.x, pg.y, pg.w, pg.h, pg.x + pg.w / 2, 46);
+    this.drawWoodenFenceBox(ctx, pg.x, pg.y, pg.w, pg.h, pg.x + pg.w / 2, 64);
   }
 
   drawCoopShelter(ctx, z, season) {
@@ -2554,13 +2558,8 @@ export class MobileFarmGame {
   }
 
   drawFieldBorder(ctx, _season) {
-    const f = ZONES.fieldOrigin;
-    const fx = f.x - 42;
-    const fy = f.y - 38;
-    const fw = f.cols * f.spacingX + 18;
-    const fh = 4 * f.spacingY + 18;
-    // Garden dirt is already rendered seamlessly via DIRT_GRID autotiler; draw wooden fence around it!
-    this.drawWoodenFenceBox(ctx, fx, fy, fw, fh, fx + fw / 2, 52);
+    // Grid-snapped 8x7 tile garden fence (c16..c23, r11..r17) with 64px gate aligned to road spur (c19..c20)!
+    this.drawWoodenFenceBox(ctx, 512, 352, 256, 224, 640, 64);
   }
 
   drawPondWater(ctx, season) {
