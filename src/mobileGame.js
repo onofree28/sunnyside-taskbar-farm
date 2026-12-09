@@ -2698,32 +2698,6 @@ export class MobileFarmGame {
     }
 
     // Animals
-    // Tap-to-chop ready trees in Bosque do Lenhador!
-    for (const n of this.woodNodes) {
-      if (n.state === 'ready' && Math.hypot(x - n.x, y - (n.y - 24)) < 36) {
-        n.hp -= 38;
-        n.shake = 1;
-        this.spawnParticles(n.x, n.y - 20, '#c68b59', 6);
-        audio.playGoblinBonk();
-        this.vibrate(10);
-        if (n.hp <= 0) this.harvestWoodNode(n, true);
-        return true;
-      }
-    }
-
-    // Tap-to-mine ready boulders in Pedreira / Mina!
-    for (const r of this.stoneNodes) {
-      if (r.state === 'ready' && Math.hypot(x - r.x, y - (r.y - 10)) < 34) {
-        r.hp -= 38;
-        r.shake = 1;
-        this.spawnParticles(r.x, r.y - 10, r.isRich ? '#ffe066' : '#adb5bd', 6);
-        audio.playGoblinBonk();
-        this.vibrate(10);
-        if (r.hp <= 0) this.harvestStoneNode(r, true);
-        return true;
-      }
-    }
-
     for (const a of this.animals) {
       renderList.push({
         y: a.y,
