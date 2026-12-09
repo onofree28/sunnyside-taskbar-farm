@@ -211,6 +211,7 @@ export class MobileFarmGame {
     this.rainTimer = 95 + Math.random() * 60;
     this.cottageBuildTimer = 0;
     this.constructions = [];
+    this.damagedStructures = {};
     this.crateContents = [];
     this.crateTosses = [];
     this.crateBounce = 0;
@@ -1239,6 +1240,45 @@ export class MobileFarmGame {
         continue;
       }
 
+      // Repair damaged structures ONLY after raiders are dispersed!
+      const activeRaiders = this.hasActiveRaiders();
+      if (!activeRaiders && w.state !== 'carry_to_crate') {
+        const repairTarget = this.pickDamagedStructureForWorker(w);
+        if (repairTarget) {
+          this.releasePlotClaim(w);
+          repairTarget.claimedBy = w.id;
+          const arrived = this.moveNav(w, repairTarget.standX, repairTarget.standY, speed * 1.15, dt, { allowGarden: true });
+          if (!arrived) {
+            w.anim = 'run';
+            repairTarget.repairing = false;
+          } else {
+            w.anim = 'hammering';
+            w.facingLeft = repairTarget.x < w.x;
+            w.expression = 'expr_working';
+            w.expressionTimer = 0.5;
+            repairTarget.repairing = true;
+            repairTarget.hp = Math.min(100, repairTarget.hp + dt * 20);
+            if (Math.random() < dt * 7) {
+              this.spawnParticles(repairTarget.x + (Math.random() - 0.5) * 24, repairTarget.y - 16, '#ffd166', 1);
+            }
+            if (repairTarget.hp >= 100) {
+              this.finishStructureRepair(repairTarget);
+              w.state = 'idle';
+              w.anim = 'idle';
+            }
+          }
+          continue;
+        }
+      } else if (activeRaiders) {
+        // Pause repairs while raiders are still active
+        for (const s of Object.values(this.damagedStructures)) {
+          if (s.claimedBy === w.id) {
+            s.claimedBy = null;
+            s.repairing = false;
+          }
+        }
+      }
+
       if (w.state === 'idle') {
         const assignment = this.pickTaskForWorker(w);
         if (assignment) {
@@ -1584,6 +1624,62 @@ export class MobileFarmGame {
     audio.playCoin();
   }
 
+  hasActiveRaiders() {
+    return this.visitors.some((v) => v.state !== 'flee');
+  }
+
+  getSabotageTargets() {
+    const list = [
+      { id: 'garden_fence', name: 'Cerca da Horta', x: 560, y: 352, standX: 560, standY: 332, w: 68, h: 32 },
+      { id: 'cottage1', name: 'Cabana', x: ZONES.cottage1.x, y: ZONES.cottage1.y, standX: ZONES.cottage1.x + 32, standY: ZONES.cottage1.y + 20, w: 76, h: 70 },
+      { id: 'well', name: 'Poço', x: ZONES.well.x, y: ZONES.well.y, standX: ZONES.well.x + 26, standY: ZONES.well.y + 18, w: 48, h: 52 },
+      { id: 'chicken_fence', name: 'Cerca do Galinheiro', x: 272, y: 352, standX: 272, standY: 332, w: 68, h: 32 }
+    ];
+    if (this.state.upgrades.windmill) {
+      list.push({ id: 'windmill', name: 'Moinho', x: ZONES.windmill.x, y: ZONES.windmill.y, standX: ZONES.windmill.x + 28, standY: ZONES.windmill.y + 24, w: 54, h: 72 });
+    }
+    if (this.state.upgrades.cottage || this.state.helperCount >= 3) {
+      list.push({ id: 'cottage2', name: 'Cabana 2', x: ZONES.cottage2.x, y: ZONES.cottage2.y, standX: ZONES.cottage2.x + 32, standY: ZONES.cottage2.y + 20, w: 76, h: 70 });
+    }
+    return list;
+  }
+
+  damageStructure(target, amount) {
+    let entry = this.damagedStructures[target.id];
+    if (!entry) {
+      entry = { ...target, hp: 100, broken: false, claimedBy: null, repairing: false };
+      this.damagedStructures[target.id] = entry;
+    }
+    entry.repairing = false;
+    entry.hp = Math.max(0, entry.hp - amount);
+    if (entry.hp <= 0 && !entry.broken) {
+      entry.broken = true;
+      this.spawnParticles(entry.x, entry.y - 18, '#b07d4f', 14);
+      this.spawnFloatingText('💥 Quebrou!', entry.x, entry.y - 36, '#ff7b7b');
+      if (this.callbacks.onToast) {
+        this.callbacks.onToast(`⚠️ ${entry.name} danificada! Os fazendeiros vão reparar após a invasão.`);
+      }
+    }
+    return entry;
+  }
+
+  pickDamagedStructureForWorker(worker) {
+    const entries = Object.values(this.damagedStructures);
+    if (entries.length === 0) return null;
+    const mine = entries.find((s) => s.claimedBy === worker.id);
+    if (mine) return mine;
+    const unclaimed = entries.find((s) => s.claimedBy === null);
+    return unclaimed || null;
+  }
+
+  finishStructureRepair(entry) {
+    delete this.damagedStructures[entry.id];
+    this.addXp(14);
+    this.spawnParticles(entry.x, entry.y - 18, '#ffe066', 14);
+    this.spawnFloatingText('🔨 Reparado!', entry.x, entry.y - 38, '#a7f3d0');
+    audio.playPlant();
+  }
+
   spawnRaider(kind, targetPlot, offset = 0, isBoss = false) {
     const diff = this.getDifficulty();
     const prestigeHpScale = 1 + (this.state.prestigeCount || 0) * 0.45;
@@ -1601,6 +1697,13 @@ export class MobileFarmGame {
       sx = 1120 + offset * 24;
       sy = WORLD_H + 28 + offset * 20;
     }
+    // ~45% of raiders (60% of bosses) try to smash farm structures (fences, cottages, windmill, well)!
+    const structures = this.getSabotageTargets();
+    const sabotageChance = isBoss ? 0.6 : 0.45;
+    const targetStructure = (structures.length > 0 && Math.random() < sabotageChance)
+      ? structures[Math.floor(Math.random() * structures.length)]
+      : null;
+
     this.visitors.push({
       kind, isBoss, hp: maxHp, maxHp,
       scale: isBoss ? 2.5 : 1.95,
@@ -1611,7 +1714,9 @@ export class MobileFarmGame {
       anim: kind === 'goblin' ? 'run' : 'walk',
       animTime: 0,
       targetPlot,
+      targetStructure,
       stealTimer: 0,
+      sabotageFxTimer: 0,
       hurtTimer: 0
     });
   }
@@ -1661,9 +1766,36 @@ export class MobileFarmGame {
       if (v.state === 'enter') {
         const baseSpeed = v.kind === 'skeleton' ? 58 : 88;
         const moveSpeed = v.isBoss ? baseSpeed * 0.72 : baseSpeed;
-        const arrived = this.moveNav(v, v.targetPlot.x + 14, v.targetPlot.y + 2, moveSpeed, dt, { allowGarden: true });
-        if (!arrived) v.anim = v.kind === 'goblin' ? 'run' : 'walk';
-        else { v.state = 'stealing'; v.anim = v.kind === 'goblin' ? 'doing' : 'attack'; v.stealTimer = 0; }
+        if (v.targetStructure) {
+          const arrived = this.moveNav(v, v.targetStructure.standX, v.targetStructure.standY, moveSpeed, dt, { allowGarden: false });
+          if (!arrived) v.anim = v.kind === 'goblin' ? 'run' : 'walk';
+          else {
+            v.state = 'sabotaging';
+            v.facingLeft = v.targetStructure.x < v.x;
+            v.anim = v.kind === 'goblin' ? 'axe' : 'attack';
+            v.sabotageFxTimer = 0;
+          }
+        } else {
+          const arrived = this.moveNav(v, v.targetPlot.x + 14, v.targetPlot.y + 2, moveSpeed, dt, { allowGarden: true });
+          if (!arrived) v.anim = v.kind === 'goblin' ? 'run' : 'walk';
+          else { v.state = 'stealing'; v.anim = v.kind === 'goblin' ? 'doing' : 'attack'; v.stealTimer = 0; }
+        }
+      } else if (v.state === 'sabotaging') {
+        const st = v.targetStructure;
+        if (!st) { v.state = 'flee'; continue; }
+        v.facingLeft = st.x < v.x;
+        v.anim = v.kind === 'goblin' ? 'axe' : 'attack';
+        const dps = v.isBoss ? 24 : 15;
+        const entry = this.damageStructure(st, dps * dt);
+        v.sabotageFxTimer = (v.sabotageFxTimer || 0) - dt;
+        if (v.sabotageFxTimer <= 0) {
+          v.sabotageFxTimer = 0.48;
+          this.spawnParticles(st.x + (Math.random() - 0.5) * 20, st.y - 16, '#c68b59', 3);
+        }
+        if (entry.hp <= 0) {
+          v.state = 'flee';
+          v.anim = v.kind === 'goblin' ? 'run' : 'walk';
+        }
       } else if (v.state === 'stealing') {
         v.stealTimer += dt;
         if (v.stealTimer >= (v.isBoss ? 11 : 7.5)) {
@@ -1677,8 +1809,16 @@ export class MobileFarmGame {
       } else if (v.state === 'hurt') {
         v.hurtTimer -= dt;
         if (v.hurtTimer <= 0) {
-          v.state = v.hp <= 0 ? 'flee' : 'stealing';
-          v.anim = v.hp <= 0 ? (v.kind === 'goblin' ? 'run' : 'walk') : (v.kind === 'goblin' ? 'doing' : 'attack');
+          if (v.hp <= 0) {
+            v.state = 'flee';
+            v.anim = v.kind === 'goblin' ? 'run' : 'walk';
+          } else if (v.targetStructure) {
+            v.state = 'sabotaging';
+            v.anim = v.kind === 'goblin' ? 'axe' : 'attack';
+          } else {
+            v.state = 'stealing';
+            v.anim = v.kind === 'goblin' ? 'doing' : 'attack';
+          }
         }
       } else if (v.state === 'flee') {
         const arrived = this.moveNav(v, WORLD_W + 75, 282, 165, dt, { allowGarden: true });
@@ -1943,6 +2083,21 @@ export class MobileFarmGame {
       if (Math.hypot(x - v.x, y - (v.y - 16)) < (v.isBoss ? 44 : 34)) {
         this.damageVisitor(v, this.getClickDamage(), true);
         return true;
+      }
+    }
+
+    // Tap a damaged structure after raiders are gone to help repair faster!
+    if (!this.hasActiveRaiders()) {
+      for (const s of Object.values(this.damagedStructures)) {
+        if (Math.hypot(x - s.x, y - (s.y - 18)) < 46) {
+          s.hp = Math.min(100, s.hp + 28);
+          this.spawnParticles(s.x, s.y - 18, '#ffd166', 8);
+          audio.playPlant();
+          this.vibrate(14);
+          if (s.hp >= 100) this.finishStructureRepair(s);
+          else this.spawnFloatingText('🔨 +28%', s.x, s.y - 44, '#a7f3d0');
+          return true;
+        }
       }
     }
 
@@ -2303,6 +2458,9 @@ export class MobileFarmGame {
       this.drawConstructionOverlay(ctx, c);
     }
 
+    // 8.2 Damaged structure smoke, broken splinters, redbar/greenbar & official repair hammer badge!
+    this.drawDamagedStructuresOverlay(ctx);
+
     // 8.5 Arcing harvested crops tossed into the wooden shipping crate
     for (const t of this.crateTosses) {
       const icon = assets.get(`crop_${t.cropId}_5`);
@@ -2482,6 +2640,62 @@ export class MobileFarmGame {
       const bw = barImg.width * bs;
       const bh = barImg.height * bs;
       ctx.drawImage(barImg, Math.round(c.x - bw / 2), Math.round(y2 + 6), Math.round(bw), Math.round(bh));
+    }
+  }
+
+  drawDamagedStructuresOverlay(ctx) {
+    const entries = Object.values(this.damagedStructures);
+    if (entries.length === 0) return;
+
+    const disc = assets.get('ui_itemdisc');
+    const hammer = assets.get('icon_hammer');
+    const wood = assets.get('drop_wood');
+    const smoke = assets.get('smoke');
+    const fireSmall = assets.get('fire_small');
+
+    for (const s of entries) {
+      const ratio = Math.max(0, Math.min(1, s.hp / 100));
+      const topY = Math.round(s.y - s.h * 0.72);
+
+      // Broken wood splinters & scorch marks around the damaged area
+      ctx.fillStyle = 'rgba(38, 22, 14, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y - 6, s.w * 0.36, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (wood) {
+        ctx.drawImage(wood, Math.round(s.x - 22), Math.round(s.y - 10), Math.round(wood.width * 1.4), Math.round(wood.height * 1.4));
+        ctx.drawImage(wood, Math.round(s.x + 8), Math.round(s.y - 6), Math.round(wood.width * 1.25), Math.round(wood.height * 1.25));
+      }
+
+      // Billowing smoke & small fire on heavily damaged structures
+      if (smoke && s.hp < 75) {
+        drawStripFrame(ctx, smoke, this.time * 10, 30, s.x, topY + 12, 1.55, false);
+      }
+      if (fireSmall && s.hp < 45 && !s.repairing) {
+        drawStripFrame(ctx, fireSmall, this.time * 8, 4, s.x - 8, s.y - 14, 1.65, false);
+      }
+
+      // Official redbar (damaged) or greenbar (actively being repaired by farmer!)
+      const barIdx = Math.min(6, Math.max(0, Math.round(ratio * 6)));
+      const barImg = assets.get(s.repairing ? `greenbar_${barIdx}` : `redbar_${barIdx}`);
+      if (barImg) {
+        const bs = 2.4;
+        const bw = barImg.width * bs;
+        const bh = barImg.height * bs;
+        ctx.drawImage(barImg, Math.round(s.x - bw / 2), Math.round(topY - 8), Math.round(bw), Math.round(bh));
+      }
+
+      // Official Sunnyside floating repair hammer badge (itemdisc + hammer!)
+      const bob = Math.sin(this.time * 5 + s.x) * 3;
+      const badgeY = Math.round(topY - 28 + bob);
+      if (disc) {
+        const ds = 1.6;
+        ctx.drawImage(disc, Math.round(s.x - (disc.width * ds) / 2), Math.round(badgeY - (disc.height * ds) / 2), Math.round(disc.width * ds), Math.round(disc.height * ds));
+      }
+      if (hammer) {
+        const hs = 1.6;
+        ctx.drawImage(hammer, Math.round(s.x - (hammer.width * hs) / 2), Math.round(badgeY - (hammer.height * hs) / 2), Math.round(hammer.width * hs), Math.round(hammer.height * hs));
+      }
     }
   }
 
@@ -2960,7 +3174,9 @@ export class MobileFarmGame {
     ctx.beginPath(); ctx.moveTo(mx - 23, my - 58); ctx.lineTo(mx, my - 80); ctx.lineTo(mx + 23, my - 58); ctx.closePath(); ctx.fill();
     ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#f48c06';
     ctx.beginPath(); ctx.moveTo(mx - 20, my - 60); ctx.lineTo(mx, my - 77); ctx.lineTo(mx + 20, my - 60); ctx.closePath(); ctx.fill();
-    drawStripFrame(ctx, assets.get('windmill'), this.time * (this.isRaining ? 9 : 6), 9, mx, my - 12, 1.02, false);
+    const windmillBroken = Boolean(this.damagedStructures.windmill && this.damagedStructures.windmill.broken);
+    const bladeFrame = windmillBroken ? 0 : this.time * (this.isRaining ? 9 : 6);
+    drawStripFrame(ctx, assets.get('windmill'), bladeFrame, 9, mx, my - 12, 1.02, false);
     ctx.restore();
   }
 

@@ -30,6 +30,7 @@ export const GOBLIN_ANIMS = {
   walk: { file: 'spr_walk_strip8.png', frames: 8, fps: 10, frameW: 96, frameH: 64 },
   run: { file: 'spr_run_strip8.png', frames: 8, fps: 13, frameW: 96, frameH: 64 },
   doing: { file: 'spr_doing_strip8.png', frames: 8, fps: 11, frameW: 96, frameH: 64 },
+  axe: { file: 'spr_axe_strip10.png', frames: 10, fps: 11, frameW: 96, frameH: 64 },
   hurt: { file: 'spr_hurt_strip8.png', frames: 8, fps: 14, frameW: 96, frameH: 64 },
   jump: { file: 'spr_jump_strip9.png', frames: 9, fps: 12, frameW: 96, frameH: 64 }
 };
@@ -220,11 +221,15 @@ class AssetStore {
     tasks.push(this.loadImage('selectbox_br', 'UI/selectbox_br.png'));
     for (let g = 0; g <= 6; g++) {
       tasks.push(this.loadImage(`greenbar_${g}`, `UI/greenbar_0${g}.png`));
+      tasks.push(this.loadImage(`redbar_${g}`, `UI/redbar_0${g}.png`));
     }
+    tasks.push(this.loadImage('ui_itemdisc', 'UI/itemdisc_01.png'));
+    tasks.push(this.loadImage('fire_small', 'Elements/VFX/Fire/spr_deco_fire_02_strip4.png'));
     tasks.push(this.loadImage('expr_love', 'UI/expression_love.png'));
     tasks.push(this.loadImage('expr_working', 'UI/expression_working.png'));
     tasks.push(this.loadImage('expr_alerted', 'UI/expression_alerted.png'));
     tasks.push(this.loadImage('expr_attack', 'UI/expression_attack.png'));
+    tasks.push(this.loadImage('expr_stress', 'UI/expression_stress.png'));
     tasks.push(this.loadImage('icon_water', 'UI/water.png'));
     tasks.push(this.loadImage('icon_plant', 'UI/plant.png'));
     tasks.push(this.loadImage('icon_basket', 'UI/basket.png'));
