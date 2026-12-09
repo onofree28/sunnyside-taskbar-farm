@@ -1,10 +1,11 @@
 {
   "buildCommand": "",
   "outputDirectory": ".",
-  "rewrites": [
+  "redirects": [
     {
       "source": "/",
-      "destination": "/mobile.html"
+      "destination": "/mobile.html",
+      "permanent": false
     }
   ]
 }
