@@ -49,6 +49,7 @@ function getInitialBounds() {
 function createWindow() {
   Menu.setApplicationMenu(null);
   const bounds = getInitialBounds();
+  const isLinux = process.platform === 'linux';
 
   mainWindow = new BrowserWindow({
     x: bounds.x,
@@ -59,8 +60,9 @@ function createWindow() {
     icon: path.join(__dirname, 'build', 'icon.png'),
     transparent: true,
     frame: false,
+    titleBarStyle: 'hidden',
     autoHideMenuBar: true,
-    resizable: true,
+    resizable: isLinux,
     movable: true,
     minimizable: true,
     maximizable: false,
@@ -78,9 +80,16 @@ function createWindow() {
 
   mainWindow.setMenu(null);
   mainWindow.setMenuBarVisibility(false);
-  mainWindow.setAlwaysOnTop(isAlwaysOnTop, 'floating');
+  mainWindow.setAlwaysOnTop(isAlwaysOnTop, 'screen-saver');
+  mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   mainWindow.setIgnoreMouseEvents(true, { forward: true });
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
+
+  mainWindow.on('blur', () => {
+    if (isAlwaysOnTop && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setAlwaysOnTop(true, 'screen-saver');
+    }
+  });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -115,13 +124,13 @@ ipcMain.on('set-window-width', (_event, targetWidth) => {
   const w = Math.max(DEFAULT_WIDTH, Math.min(maxW, Math.round(targetWidth)));
   const bounds = mainWindow.getBounds();
   if (bounds.width === w) return;
-  mainWindow.setSize(w, WINDOW_HEIGHT);
+  mainWindow.setBounds({ x: bounds.x, y: bounds.y, width: w, height: WINDOW_HEIGHT }, false);
 });
 
 ipcMain.handle('toggle-always-on-top', () => {
   isAlwaysOnTop = !isAlwaysOnTop;
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.setAlwaysOnTop(isAlwaysOnTop, 'floating');
+    mainWindow.setAlwaysOnTop(isAlwaysOnTop, 'screen-saver');
   }
   return isAlwaysOnTop;
 });
