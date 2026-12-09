@@ -38,14 +38,15 @@ const BASE_MAX_HELPERS = 6;
 
 // Fixed map landmarks (2D top-down layout)
 const ZONES = {
-  cottage: { x: 250, y: 215 },
-  windmill: { x: 145, y: 210 },
-  campfire: { x: 355, y: 255 },
-  crate: { x: 430, y: 245 },
-  fieldOrigin: { x: 380, y: 370, cols: 4, spacingX: 68, spacingY: 58 },
-  pasture: { x: 130, y: 455, w: 200, h: 205 },
-  pond: { x: 845, y: 420, rx: 118, ry: 86 },
-  pier: { x: 725, y: 422 }
+  windmill: { x: 155, y: 195 },
+  cottage: { x: 270, y: 205 },
+  well: { x: 372, y: 218 },
+  campfire: { x: 448, y: 235 },
+  crate: { x: 525, y: 232 },
+  fieldOrigin: { x: 465, y: 365, cols: 4, spacingX: 66, spacingY: 56 },
+  pasture: { x: 120, y: 405, w: 230, h: 225 },
+  pond: { x: 895, y: 440, rx: 118, ry: 88 },
+  pier: { x: 775, y: 440 }
 };
 
 // Decorative trees around the border of the valley
@@ -69,12 +70,21 @@ const BORDER_TREES = [
 ];
 
 const DECOR_MUSHROOMS = [
-  { x: 105, y: 260, key: 'mushroom_red' },
-  { x: 540, y: 155, key: 'mushroom_blue' },
-  { x: 112, y: 670, key: 'mushroom_red' },
-  { x: 695, y: 610, key: 'mushroom_blue' },
-  { x: 945, y: 260, key: 'mushroom_red' },
-  { x: 860, y: 610, key: 'mushroom_blue' }
+  { x: 100, y: 250, key: 'mushroom_red' },
+  { x: 605, y: 155, key: 'mushroom_blue' },
+  { x: 102, y: 668, key: 'mushroom_red' },
+  { x: 710, y: 620, key: 'mushroom_blue2' },
+  { x: 965, y: 270, key: 'mushroom_red' },
+  { x: 875, y: 625, key: 'mushroom_blue3' }
+];
+
+const DECOR_PROPS = [
+  { x: 422, y: 246, key: 'drop_wood', scale: 1.8 },
+  { x: 472, y: 248, key: 'drop_wood', scale: 1.7 },
+  { x: 102, y: 360, key: 'drop_rock', scale: 1.9 },
+  { x: 732, y: 345, key: 'drop_rock', scale: 1.8 },
+  { x: 980, y: 545, key: 'drop_rock', scale: 2.0 },
+  { x: 378, y: 645, key: 'drop_rock', scale: 1.7 }
 ];
 
 const GRASS_TUFTS = Array.from({ length: 48 }, (_, i) => ({
@@ -173,7 +183,7 @@ export class MobileFarmGame {
 
   centerCamera() {
     this.zoom = Math.max(1.05, this.getMinZoom());
-    const focusX = 485;
+    const focusX = 535;
     const focusY = 415;
     this.camX = focusX - this.viewW / (2 * this.zoom);
     this.camY = focusY - this.viewH / (2 * this.zoom);
@@ -1452,15 +1462,17 @@ export class MobileFarmGame {
     ctx.fillStyle = meadow;
     ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
-    // Subtle grass texture patches
-    ctx.fillStyle = meadowDark;
+    // Subtle grass texture patches & tiny meadow flowers
     for (const t of GRASS_TUFTS) {
+      ctx.fillStyle = meadowDark;
       ctx.fillRect(t.x, t.y, 12, 4);
       if (t.variant === 0) ctx.fillRect(t.x + 4, t.y - 3, 4, 3);
       if (t.variant === 1) {
         ctx.fillStyle = season.id === 'winter' ? '#ffffff' : '#ffe66d';
         ctx.fillRect(t.x + 2, t.y - 2, 3, 3);
-        ctx.fillStyle = meadowDark;
+      } else if (t.variant === 2 && season.id !== 'winter') {
+        ctx.fillStyle = '#ff9ebb';
+        ctx.fillRect(t.x + 6, t.y - 2, 3, 3);
       }
     }
 
@@ -1498,7 +1510,7 @@ export class MobileFarmGame {
       });
     }
 
-    // Mushrooms
+    // Mushrooms & scattered rocks/wood props
     for (let i = 0; i < DECOR_MUSHROOMS.length; i++) {
       const m = DECOR_MUSHROOMS[i];
       renderList.push({
@@ -1506,6 +1518,24 @@ export class MobileFarmGame {
         draw: () => drawStripFrame(ctx, assets.get(m.key), this.time * 2.4 + i, 4, m.x, m.y + 4, 1.7, false)
       });
     }
+    for (const pr of DECOR_PROPS) {
+      renderList.push({
+        y: pr.y,
+        draw: () => {
+          const img = assets.get(pr.key);
+          if (!img) return;
+          const w = img.width * pr.scale;
+          const h = img.height * pr.scale;
+          ctx.drawImage(img, Math.round(pr.x - w / 2), Math.round(pr.y - h), Math.round(w), Math.round(h));
+        }
+      });
+    }
+
+    // Cozy Stone Well in the village square
+    renderList.push({
+      y: ZONES.well.y + 6,
+      draw: () => this.drawWell(ctx, ZONES.well.x, ZONES.well.y, season)
+    });
 
     // Cottage
     if (this.state.upgrades.cottage) {
@@ -1535,8 +1565,15 @@ export class MobileFarmGame {
       draw: () => this.drawCrate(ctx, ZONES.crate.x, ZONES.crate.y)
     });
 
-    // Pond ducks & fisher
+    // Pond ducks, animated coracle boat & fisher
     if (this.state.upgrades.pond) {
+      renderList.push({
+        y: ZONES.pond.y + 28,
+        draw: () => {
+          const bob = Math.sin(this.time * 2.6) * 2;
+          drawStripFrame(ctx, assets.get('coracle'), this.time * 4, 4, ZONES.pond.x + 36, ZONES.pond.y + 38 + bob, 1.4, false);
+        }
+      });
       for (const d of this.ducks) {
         renderList.push({
           y: d.y,
@@ -1622,70 +1659,153 @@ export class MobileFarmGame {
   }
 
   drawDirtPaths(ctx) {
-    ctx.strokeStyle = '#d8b47c';
+    ctx.strokeStyle = '#d4ad72';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 34;
     ctx.beginPath();
-    // Main horizontal village road
-    ctx.moveTo(150, 275);
-    ctx.lineTo(725, 275);
-    // Branch down to pasture
-    ctx.moveTo(235, 275);
-    ctx.lineTo(235, 445);
-    // Road around the east side of the field down to pond pier
-    ctx.moveTo(672, 275);
-    ctx.lineTo(672, 422);
-    ctx.lineTo(735, 422);
-    // Path to south meadow around field bottom
-    ctx.moveTo(475, 275);
-    ctx.lineTo(475, 330);
-    ctx.moveTo(475, 595);
-    ctx.lineTo(475, 690);
+    // Main village avenue (Windmill -> Cottage -> Well -> Crate -> Pond path)
+    ctx.moveTo(155, 278);
+    ctx.lineTo(750, 278);
+    // Branch down to Pasture gate
+    ctx.moveTo(235, 278);
+    ctx.lineTo(235, 405);
+    // Branch down to Fenced Garden gate
+    ctx.moveTo(564, 278);
+    ctx.lineTo(564, 330);
+    // East trail down to Pond Pier
+    ctx.moveTo(748, 278);
+    ctx.lineTo(748, 440);
+    ctx.lineTo(780, 440);
     ctx.stroke();
 
-    ctx.strokeStyle = '#e6c896';
+    ctx.strokeStyle = '#e7ca98';
     ctx.lineWidth = 22;
     ctx.stroke();
   }
 
+  drawWoodenFenceBox(ctx, x, y, w, h, gateX = null, gateW = 46) {
+    // Ground shadow under fence
+    ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(x, y + 3, w, h);
+
+    const drawRail = (x1, y1, x2, y2) => {
+      ctx.strokeStyle = '#6b4322';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.strokeStyle = '#b07b47';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 - 1);
+      ctx.lineTo(x2, y2 - 1);
+      ctx.stroke();
+    };
+
+    // Top rail (with optional open gate gap)
+    if (gateX !== null) {
+      drawRail(x, y, gateX - gateW / 2, y);
+      drawRail(gateX + gateW / 2, y, x + w, y);
+    } else {
+      drawRail(x, y, x + w, y);
+    }
+    // Bottom, Left, Right rails
+    drawRail(x, y + h, x + w, y + h);
+    drawRail(x, y, x, y + h);
+    drawRail(x + w, y, x + w, y + h);
+
+    // Fence posts
+    const drawPost = (px, py) => {
+      ctx.fillStyle = '#5c381c';
+      ctx.fillRect(Math.round(px - 4), Math.round(py - 9), 8, 15);
+      ctx.fillStyle = '#c4925c';
+      ctx.fillRect(Math.round(px - 3), Math.round(py - 8), 5, 11);
+      ctx.fillStyle = '#e3bc8c';
+      ctx.fillRect(Math.round(px - 3), Math.round(py - 9), 5, 3);
+    };
+
+    for (let px = x; px <= x + w; px += 38) {
+      if (gateX === null || Math.abs(px - gateX) >= gateW / 2 - 2) drawPost(px, y);
+      drawPost(px, y + h);
+    }
+    if (gateX !== null) {
+      drawPost(gateX - gateW / 2, y);
+      drawPost(gateX + gateW / 2, y);
+    }
+    for (let py = y + 38; py < y + h - 10; py += 38) {
+      drawPost(x, py);
+      drawPost(x + w, py);
+    }
+  }
+
   drawPastureGround(ctx) {
     const p = ZONES.pasture;
-    ctx.fillStyle = 'rgba(104, 174, 82, 0.55)';
+    ctx.fillStyle = 'rgba(98, 168, 76, 0.52)';
     ctx.beginPath();
-    ctx.roundRect(p.x, p.y, p.w, p.h, 14);
+    ctx.roundRect(p.x, p.y, p.w, p.h, 12);
     ctx.fill();
-
-    // Wooden pasture fence
-    ctx.strokeStyle = '#8b5e34';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(p.x, p.y, p.w, p.h);
-    ctx.fillStyle = '#6b4322';
-    for (let x = p.x; x <= p.x + p.w; x += 40) {
-      ctx.fillRect(x - 3, p.y - 6, 6, 12);
-      ctx.fillRect(x - 3, p.y + p.h - 6, 6, 12);
-    }
-    for (let y = p.y; y <= p.y + p.h; y += 41) {
-      ctx.fillRect(p.x - 3, y - 6, 6, 12);
-      ctx.fillRect(p.x + p.w - 3, y - 6, 6, 12);
-    }
+    this.drawWoodenFenceBox(ctx, p.x, p.y, p.w, p.h, p.x + p.w / 2, 46);
   }
 
   drawFieldBorder(ctx) {
     const f = ZONES.fieldOrigin;
     const fx = f.x - 42;
-    const fy = f.y - 36;
-    const fw = f.cols * f.spacingX + 16;
-    const fh = 4 * f.spacingY + 14;
-    ctx.fillStyle = 'rgba(164, 122, 74, 0.25)';
+    const fy = f.y - 38;
+    const fw = f.cols * f.spacingX + 18;
+    const fh = 4 * f.spacingY + 18;
+    ctx.fillStyle = 'rgba(164, 122, 74, 0.24)';
     ctx.beginPath();
-    ctx.roundRect(fx, fy, fw, fh, 14);
+    ctx.roundRect(fx, fy, fw, fh, 12);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(139, 94, 52, 0.55)';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([8, 6]);
-    ctx.strokeRect(fx, fy, fw, fh);
-    ctx.setLineDash([]);
+    this.drawWoodenFenceBox(ctx, fx, fy, fw, fh, fx + fw / 2, 52);
+
+    // Cute wooden sign post beside garden gate
+    const sx = fx + fw / 2 + 38;
+    const sy = fy - 4;
+    ctx.fillStyle = '#6b4322';
+    ctx.fillRect(sx - 2, sy - 10, 4, 14);
+    ctx.fillStyle = '#c4925c';
+    ctx.fillRect(sx - 10, sy - 18, 20, 10);
+    ctx.strokeStyle = '#6b4322';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(sx - 10, sy - 18, 20, 10);
+  }
+
+  drawWell(ctx, wx, wy, season) {
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(wx, wy + 5, 19, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Stone base
+    ctx.fillStyle = '#8b939c';
+    ctx.beginPath();
+    ctx.ellipse(wx, wy, 16, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#adb5bd';
+    ctx.beginPath();
+    ctx.ellipse(wx, wy - 4, 15, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Water inside well
+    ctx.fillStyle = '#4ea8de';
+    ctx.beginPath();
+    ctx.ellipse(wx, wy - 4, 10, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wooden roof posts & roof
+    ctx.fillStyle = '#6b4322';
+    ctx.fillRect(wx - 13, wy - 28, 3, 24);
+    ctx.fillRect(wx + 10, wy - 28, 3, 24);
+    ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#b85d3b';
+    ctx.beginPath();
+    ctx.moveTo(wx - 18, wy - 24);
+    ctx.lineTo(wx, wy - 38);
+    ctx.lineTo(wx + 18, wy - 24);
+    ctx.closePath();
+    ctx.fill();
   }
 
   drawPondWater(ctx) {
@@ -1880,7 +2000,7 @@ export class MobileFarmGame {
     const f = this.fisher;
     const cfg = HUMAN_ANIMS[f.anim] || HUMAN_ANIMS.waiting;
     const frame = f.animTime * cfg.fps;
-    const drawY = fy + 22 * 1.95;
+    const drawY = fy + 25.5 * 1.95;
     drawStripFrame(ctx, assets.get(`human_base_${f.anim}`), frame, cfg.frames, fx, drawY, 1.95, false);
     drawStripFrame(ctx, assets.get(`human_mophair_${f.anim}`), frame, cfg.frames, fx, drawY, 1.95, false);
     drawStripFrame(ctx, assets.get(`human_tools_${f.anim}`), frame, cfg.frames, fx, drawY, 1.95, false);
@@ -1888,7 +2008,7 @@ export class MobileFarmGame {
       const alert = assets.get('expr_alerted');
       if (alert) {
         const bob = Math.sin(this.time * 14) * 2.5;
-        ctx.drawImage(alert, Math.round(fx - alert.width), Math.round(fy - 44 + bob), alert.width * 2, alert.height * 2);
+        ctx.drawImage(alert, Math.round(fx - alert.width), Math.round(fy - 40 + bob), alert.width * 2, alert.height * 2);
       }
     }
   }
@@ -1896,12 +2016,12 @@ export class MobileFarmGame {
   drawHuman(ctx, x, y, anim, animTime, hair, facingLeft, scale, carryingCrop, expression) {
     const cfg = HUMAN_ANIMS[anim] || HUMAN_ANIMS.idle;
     const frame = animTime * cfg.fps;
-    // Feet in the 96x64 strip sit 22px above frame bottom; drawY = y + 22*scale places feet directly on y
-    const drawY = y + 22 * scale;
+    // Measured exact feet pixel in 96x64 strip: feetY=38 -> bottomGap=25px
+    const drawY = y + 25.5 * scale;
 
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillStyle = 'rgba(0,0,0,0.24)';
     ctx.beginPath();
-    ctx.ellipse(x, y + 1, 9, 3.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y, 8.5, 3.2, 0, 0, Math.PI * 2);
     ctx.fill();
 
     drawStripFrame(ctx, assets.get(`human_base_${anim}`), frame, cfg.frames, x, drawY, scale, facingLeft);
@@ -1912,12 +2032,12 @@ export class MobileFarmGame {
       const icon = assets.get(`crop_${carryingCrop}_5`);
       if (icon) {
         const s = 1.9;
-        ctx.drawImage(icon, Math.round(x - (icon.width * s) / 2), Math.round(y - 38 + Math.sin(this.time * 10) * 1.5), Math.round(icon.width * s), Math.round(icon.height * s));
+        ctx.drawImage(icon, Math.round(x - (icon.width * s) / 2), Math.round(y - 34 + Math.sin(this.time * 10) * 1.5), Math.round(icon.width * s), Math.round(icon.height * s));
       }
     }
     if (expression) {
       const exprImg = assets.get(expression);
-      if (exprImg) ctx.drawImage(exprImg, Math.round(x - exprImg.width), Math.round(y - 44), exprImg.width * 2, exprImg.height * 2);
+      if (exprImg) ctx.drawImage(exprImg, Math.round(x - exprImg.width), Math.round(y - 40), exprImg.width * 2, exprImg.height * 2);
     }
   }
 
@@ -1970,11 +2090,11 @@ export class MobileFarmGame {
       ctx.arc(v.x, v.y - 14, 32, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillStyle = 'rgba(0,0,0,0.24)';
     ctx.beginPath();
-    ctx.ellipse(v.x, v.y + 1, v.isBoss ? 14 : 9, v.isBoss ? 5 : 3.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(v.x, v.y, v.isBoss ? 13 : 8.5, v.isBoss ? 4.5 : 3.2, 0, 0, Math.PI * 2);
     ctx.fill();
-    drawStripFrame(ctx, img, v.animTime * cfg.fps, cfg.frames, v.x, v.y + 22 * v.scale, v.scale, v.facingLeft);
+    drawStripFrame(ctx, img, v.animTime * cfg.fps, cfg.frames, v.x, v.y + 25.5 * v.scale, v.scale, v.facingLeft);
     if (v.state !== 'flee') {
       const bw = v.isBoss ? 46 : 30;
       const bh = v.isBoss ? 6 : 4;

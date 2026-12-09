@@ -188,6 +188,7 @@ class AssetStore {
     tasks.push(this.loadImage('drop_milk', 'Elements/Crops/milk.png'));
     tasks.push(this.loadImage('drop_seeds', 'Elements/Crops/seeds_generic.png'));
     tasks.push(this.loadImage('drop_wood', 'Elements/Crops/wood.png'));
+    tasks.push(this.loadImage('drop_rock', 'Elements/Crops/rock.png'));
     tasks.push(this.loadImage('drop_fish', 'Elements/Crops/fish.png'));
 
     // Animals
@@ -200,10 +201,13 @@ class AssetStore {
 
     // Scenery & VFX
     tasks.push(this.loadImage('windmill', 'Elements/Other/spr_deco_windmill_withshadow_strip9.png'));
+    tasks.push(this.loadImage('coracle', 'Elements/Other/spr_deco_coracle_strip4.png'));
     tasks.push(this.loadImage('tree_01', 'Elements/Plants/spr_deco_tree_01_strip4.png'));
     tasks.push(this.loadImage('tree_02', 'Elements/Plants/spr_deco_tree_02_strip4.png'));
     tasks.push(this.loadImage('mushroom_red', 'Elements/Plants/spr_deco_mushroom_red_01_strip4.png'));
     tasks.push(this.loadImage('mushroom_blue', 'Elements/Plants/spr_deco_mushroom_blue_01_strip4.png'));
+    tasks.push(this.loadImage('mushroom_blue2', 'Elements/Plants/spr_deco_mushroom_blue_02_strip4.png'));
+    tasks.push(this.loadImage('mushroom_blue3', 'Elements/Plants/spr_deco_mushroom_blue_03_strip4.png'));
     tasks.push(this.loadImage('glint', 'Elements/VFX/Glint/spr_deco_glint_01_strip6.png'));
     tasks.push(this.loadImage('fire', 'Elements/VFX/Fire/spr_deco_fire_02_strip4.png'));
     tasks.push(this.loadImage('smoke', 'Elements/VFX/Chimney Smoke/chimneysmoke_01_strip30.png'));

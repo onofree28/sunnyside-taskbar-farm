@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sunnyside-farm-pwa-v3';
+const CACHE_NAME = 'sunnyside-farm-pwa-v4';
 const CORE_FILES = [
   './mobile.html',
   './mobile.css',
