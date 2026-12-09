@@ -117,6 +117,18 @@ class CozyAudio {
   playWeedPull() {
     this.playTone(320, 0.07, 'triangle', 0.04, 480);
   }
+
+  playStarWish() {
+    const notes = [880, 1174.66, 1567.98];
+    notes.forEach((n, idx) => {
+      setTimeout(() => this.playTone(n, 0.16, 'sine', 0.036, n * 1.04), idx * 55);
+    });
+  }
+
+  playMerchantBell() {
+    this.playTone(659.25, 0.12, 'triangle', 0.045, 783.99);
+    setTimeout(() => this.playTone(987.77, 0.18, 'sine', 0.04), 90);
+  }
 }
 
 export const audio = new CozyAudio();

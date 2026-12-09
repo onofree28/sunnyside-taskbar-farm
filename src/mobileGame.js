@@ -142,6 +142,17 @@ export class MobileFarmGame {
     this.raindrops = [];
     this.snowflakes = [];
     this.visitors = [];
+    this.shootingStars = [];
+    this.starCooldown = 6;
+
+    // Traveling Merchant & temporary event buffs
+    this.merchant = null;
+    this.merchantCooldown = 45;
+    this.buffs = {
+      frenzyTimer: 0,      // 3x gold for 120s
+      blessingTimer: 0,    // 2.5x growth + watered for 90s
+      goldenCharges: 0     // next N planted crops guaranteed golden
+    };
 
     this.raidCooldown = 44;
     this.dayTime = 45;
@@ -284,8 +295,9 @@ export class MobileFarmGame {
     const mill = this.state.upgrades.windmill ? 1.2 : 1;
     const rain = this.isRaining ? 1.3 : 1;
     const focus = this.pomodoro.active ? 1.6 : 1;
+    const blessing = this.buffs.blessingTimer > 0 ? 2.5 : 1;
     const season = this.getSeason().growthMult;
-    return base * mill * rain * focus * season * this.getPrestigeGrowthMultiplier();
+    return base * mill * rain * focus * blessing * season * this.getPrestigeGrowthMultiplier();
   }
 
   getValueMultiplier() {
@@ -293,8 +305,9 @@ export class MobileFarmGame {
     const mill = this.state.upgrades.windmill ? 1.2 : 1;
     const levelBonus = 1 + (this.state.level - 1) * 0.03;
     const focus = this.pomodoro.active ? 1.6 : 1;
+    const frenzy = this.buffs.frenzyTimer > 0 ? 3.0 : 1;
     const diff = this.getDifficulty().rewardMult;
-    return base * mill * levelBonus * focus * diff * this.getPrestigeGoldMultiplier();
+    return base * mill * levelBonus * focus * frenzy * diff * this.getPrestigeGoldMultiplier();
   }
 
   getWorkerSpeed() {
@@ -369,6 +382,11 @@ export class MobileFarmGame {
   }
 
   rollGolden() {
+    if (this.buffs.goldenCharges > 0) {
+      this.buffs.goldenCharges -= 1;
+      this.notifyStateChange();
+      return true;
+    }
     const base = this.pomodoro.active ? 0.11 : 0.06;
     const seasonBonus = this.getSeason().goldenBonus || 0;
     const prestigeBonus = Math.min(0.2, (this.state.prestigeCount || 0) * 0.03);
@@ -832,6 +850,8 @@ export class MobileFarmGame {
     this.updatePond(cdt);
     this.updateDrops(cdt);
     this.updateVisitors(cdt);
+    this.updateMerchant(cdt);
+    this.updateShootingStars(cdt);
     this.updateBirds(cdt);
     this.updateParticles(cdt);
     this.updateFloatingTexts(cdt);
@@ -1460,6 +1480,180 @@ export class MobileFarmGame {
     }
   }
 
+  // --- Traveling Merchant & Night Shooting Stars ---
+  createMerchantOffer() {
+    const lvl = this.state.level || 1;
+    const pScale = 1 + (this.state.prestigeCount || 0) * 0.35;
+    const basePrice = Math.round((85 + lvl * 48) * pScale);
+    const offers = [
+      {
+        id: 'frenzy',
+        title: '🔥 Frenesi da Colheita (3×)',
+        desc: 'Todas as vendas rendem 3× ouro por 2 minutos!',
+        cost: Math.round(basePrice * 1.15)
+      },
+      {
+        id: 'golden',
+        title: '✨ Sementes Douradas (8×)',
+        desc: 'As próximas 8 plantações nascem 100% Douradas!',
+        cost: Math.round(basePrice * 0.95)
+      },
+      {
+        id: 'blessing',
+        title: '🌧️ Bênção da Colheita',
+        desc: 'Crescimento 2,5× e solo sempre regado por 90s!',
+        cost: Math.round(basePrice * 0.9)
+      }
+    ];
+    return offers[Math.floor(Math.random() * offers.length)];
+  }
+
+  updateMerchant(dt) {
+    if (this.buffs.frenzyTimer > 0) this.buffs.frenzyTimer = Math.max(0, this.buffs.frenzyTimer - dt);
+    if (this.buffs.blessingTimer > 0) {
+      this.buffs.blessingTimer = Math.max(0, this.buffs.blessingTimer - dt);
+      for (const p of this.plots) { if (p.state === 'growing') p.watered = true; }
+    }
+
+    if (!this.merchant) {
+      this.merchantCooldown -= dt;
+      if (this.merchantCooldown <= 0) {
+        const offer = this.createMerchantOffer();
+        this.merchant = {
+          x: -36,
+          y: 275,
+          targetX: ZONES.well.x - 16,
+          targetY: ZONES.well.y + 42,
+          facingLeft: false,
+          state: 'arrive',
+          anim: 'walk',
+          animTime: 0,
+          stayTimer: 75,
+          offer,
+          bought: false
+        };
+        audio.playMerchantBell();
+        if (this.callbacks.onToast) {
+          this.callbacks.onToast('🛒 Mercador Viajante chegou perto do poço com oferta relâmpago!');
+        }
+        this.notifyStateChange();
+      }
+      return;
+    }
+
+    const m = this.merchant;
+    m.animTime += dt;
+    if (m.state === 'arrive') {
+      const arrived = this.moveTowards(m, m.targetX, m.targetY, 76, dt);
+      m.anim = arrived ? 'idle' : 'walk';
+      if (arrived) {
+        m.state = 'shop';
+        m.facingLeft = false;
+        this.notifyStateChange();
+      }
+    } else if (m.state === 'shop') {
+      m.anim = 'idle';
+      m.stayTimer -= dt;
+      if (m.stayTimer <= 0) {
+        m.state = 'leave';
+        m.anim = 'walk';
+        this.notifyStateChange();
+      }
+    } else if (m.state === 'leave') {
+      const arrived = this.moveTowards(m, -46, 275, 84, dt);
+      if (arrived) {
+        this.merchant = null;
+        this.merchantCooldown = 145 + Math.random() * 85;
+        this.notifyStateChange();
+      }
+    }
+  }
+
+  buyMerchantOffer() {
+    const m = this.merchant;
+    if (!m || m.state !== 'shop' || m.bought) return false;
+    const offer = m.offer;
+    if (this.state.gold < offer.cost) return false;
+    this.state.gold -= offer.cost;
+    m.bought = true;
+    m.stayTimer = Math.min(m.stayTimer, 4);
+
+    if (offer.id === 'frenzy') {
+      this.buffs.frenzyTimer = 120;
+    } else if (offer.id === 'golden') {
+      this.buffs.goldenCharges += 8;
+    } else if (offer.id === 'blessing') {
+      this.buffs.blessingTimer = 90;
+    }
+
+    audio.playGolden();
+    this.vibrate([20, 30, 25]);
+    this.spawnParticles(m.x, m.y - 20, '#ffe066', 18);
+    if (this.callbacks.onToast) {
+      this.callbacks.onToast(`${offer.title} ativado!`);
+    }
+    this.notifyStateChange();
+    return true;
+  }
+
+  updateShootingStars(dt) {
+    const night = this.getNightFactor();
+    if (night > 0.42) {
+      this.starCooldown -= dt;
+      if (this.starCooldown <= 0 && this.shootingStars.length < 2) {
+        this.starCooldown = 5.5 + Math.random() * 5.5;
+        const startX = 240 + Math.random() * (WORLD_W - 320);
+        const startY = 80 + Math.random() * 340;
+        this.shootingStars.push({
+          x: startX,
+          y: startY,
+          vx: -(145 + Math.random() * 65),
+          vy: 75 + Math.random() * 45,
+          life: 4.5,
+          maxLife: 4.5,
+          trail: []
+        });
+      }
+    }
+
+    for (let i = this.shootingStars.length - 1; i >= 0; i--) {
+      const s = this.shootingStars[i];
+      s.life -= dt;
+      s.trail.push({ x: s.x, y: s.y });
+      if (s.trail.length > 14) s.trail.shift();
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      if (s.life <= 0 || s.x < -40 || s.y > WORLD_H + 40) {
+        this.shootingStars.splice(i, 1);
+      }
+    }
+  }
+
+  catchShootingStar(index) {
+    const s = this.shootingStars[index];
+    if (!s) return;
+    this.shootingStars.splice(index, 1);
+    audio.playStarWish();
+    this.vibrate([18, 24, 28]);
+    this.spawnParticles(s.x, s.y, '#fff3a1', 16);
+    this.spawnParticles(s.x, s.y, '#7ce8ff', 10);
+
+    if (Math.random() < 0.65) {
+      const bonus = Math.round((26 + this.state.level * 15) * this.getValueMultiplier());
+      this.addGold(bonus, s.x, s.y - 12, true);
+      this.addXp(16);
+    } else {
+      for (const p of this.plots) {
+        if (p.state === 'growing') {
+          p.progress = Math.min(1, p.progress + 0.25);
+          if (p.progress >= 1) p.state = 'ready';
+        }
+      }
+      this.addXp(24);
+      this.spawnFloatingText('🌠 Desejo! +25% Safra', s.x, s.y - 14, '#7ce8ff');
+    }
+  }
+
   updateBirds(dt) {
     if (this.birds.length < 2 && Math.random() < dt * 0.08) {
       const fromLeft = Math.random() < 0.5;
@@ -1497,6 +1691,23 @@ export class MobileFarmGame {
   // --- Tap Interaction ---
   handleTap(screenX, screenY) {
     const { x, y } = this.screenToWorld(screenX, screenY);
+
+    // 0. Shooting stars first (generous touch radius!)
+    for (let i = this.shootingStars.length - 1; i >= 0; i--) {
+      const s = this.shootingStars[i];
+      if (Math.hypot(x - s.x, y - s.y) < 46) {
+        this.catchShootingStar(i);
+        return true;
+      }
+    }
+
+    // 0.5. Traveling Merchant click opens offer modal
+    if (this.merchant && this.merchant.state === 'shop' && !this.merchant.bought) {
+      if (Math.hypot(x - this.merchant.x, y - (this.merchant.y - 14)) < 44) {
+        if (this.callbacks.onOpenMerchant) this.callbacks.onOpenMerchant();
+        return true;
+      }
+    }
 
     for (const v of this.visitors) {
       if (v.state === 'flee') continue;
@@ -1782,6 +1993,14 @@ export class MobileFarmGame {
       renderList.push({ y: v.y, draw: () => this.drawVisitor(ctx, v) });
     }
 
+    // Traveling Merchant & cozy stall
+    if (this.merchant) {
+      renderList.push({
+        y: this.merchant.y,
+        draw: () => this.drawMerchant(ctx, this.merchant)
+      });
+    }
+
     // Drops
     for (const d of this.drops) {
       renderList.push({ y: d.floorY + 2, draw: () => this.drawDrop(ctx, d) });
@@ -1834,6 +2053,15 @@ export class MobileFarmGame {
         }
         ctx.restore();
       }
+    }
+
+    // 10. Shooting Stars drawn bright ABOVE night tint!
+    if (this.shootingStars.length > 0) {
+      ctx.save();
+      ctx.scale(this.zoom, this.zoom);
+      ctx.translate(-Math.round(this.camX), -Math.round(this.camY));
+      this.drawShootingStars(ctx);
+      ctx.restore();
     }
   }
 
@@ -2300,6 +2528,77 @@ export class MobileFarmGame {
     ctx.rotate(-0.12);
     ctx.drawImage(img, Math.floor(fi * fw), 0, Math.floor(fw), cropH, Math.round(-dw / 2), Math.round(-dh / 2), Math.round(dw), Math.round(dh));
     ctx.restore();
+  }
+
+  drawMerchant(ctx, m) {
+    // Cozy striped merchant stall when parked
+    if (m.state === 'shop') {
+      const sx = m.x - 24;
+      const sy = m.y - 6;
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+      ctx.beginPath(); ctx.ellipse(sx, sy + 4, 24, 8, 0, 0, Math.PI * 2); ctx.fill();
+      // Wooden counter
+      ctx.fillStyle = '#8b5a2b';
+      ctx.fillRect(sx - 20, sy - 14, 40, 16);
+      ctx.fillStyle = '#c4925c';
+      ctx.fillRect(sx - 22, sy - 16, 44, 5);
+      // Poles & striped awning
+      ctx.fillStyle = '#5c381c';
+      ctx.fillRect(sx - 18, sy - 38, 3, 24);
+      ctx.fillRect(sx + 15, sy - 38, 3, 24);
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#7b2cbf' : '#ffd166';
+        ctx.fillRect(sx - 21 + i * 7, sy - 42, 7, 10);
+      }
+    }
+
+    this.drawHuman(ctx, m.x, m.y, m.anim, m.animTime, 'mophair', m.facingLeft, 2.05, null, null);
+
+    if (m.state === 'shop' && !m.bought) {
+      const bob = Math.sin(this.time * 6) * 3;
+      ctx.fillStyle = '#fff5cc';
+      ctx.strokeStyle = '#a86f18';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(Math.round(m.x - 14), Math.round(m.y - 58 + bob), 28, 20, 7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = 'bold 12px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#7c4a03';
+      ctx.fillText('★', Math.round(m.x), Math.round(m.y - 44 + bob));
+    }
+  }
+
+  drawShootingStars(ctx) {
+    for (const s of this.shootingStars) {
+      if (s.trail.length > 1) {
+        for (let i = 1; i < s.trail.length; i++) {
+          const p0 = s.trail[i - 1];
+          const p1 = s.trail[i];
+          const alpha = (i / s.trail.length) * 0.85;
+          ctx.strokeStyle = `rgba(255, 244, 175, ${alpha})`;
+          ctx.lineWidth = (i / s.trail.length) * 4.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+        }
+      }
+      // Glowing star head
+      const glow = ctx.createRadialGradient(s.x, s.y, 2, s.x, s.y, 18);
+      glow.addColorStop(0, 'rgba(255, 255, 230, 1)');
+      glow.addColorStop(0.4, 'rgba(255, 224, 102, 0.75)');
+      glow.addColorStop(1, 'rgba(124, 232, 255, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(Math.round(s.x - 3), Math.round(s.y - 3), 6, 6);
+    }
   }
 
   drawVisitor(ctx, v) {

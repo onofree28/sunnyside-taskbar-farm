@@ -31,6 +31,14 @@ const statSeasonEl = document.getElementById('stat-season');
 const statPrestigeEl = document.getElementById('stat-prestige');
 const statXpFillEl = document.getElementById('stat-xp-fill');
 const pomoPillEl = document.getElementById('pomo-pill');
+const buffPillEl = document.getElementById('buff-pill');
+const btnMerchantAlert = document.getElementById('btn-merchant-alert');
+const merchantModalEl = document.getElementById('merchant-modal');
+const merchantTitleEl = document.getElementById('merchant-title');
+const merchantDescEl = document.getElementById('merchant-desc');
+const merchantTimerEl = document.getElementById('merchant-timer');
+const btnBuyMerchant = document.getElementById('btn-buy-merchant');
+const btnCloseMerchant = document.getElementById('btn-close-merchant');
 const questDotEl = document.getElementById('quest-dot');
 
 const btnWeather = document.getElementById('btn-weather');
@@ -69,7 +77,7 @@ function showToast(msg, durationMs = 3600) {
   }, durationMs);
 }
 
-function updatePomodoroBadge() {
+function updateLiveBadges() {
   if (!game) return;
   if (game.pomodoro.active) {
     pomoPillEl.textContent = `🍅 ${formatTimer(game.pomodoro.remainingSec)}`;
@@ -77,6 +85,41 @@ function updatePomodoroBadge() {
   } else {
     pomoPillEl.classList.add('hidden');
   }
+
+  const parts = [];
+  if (game.buffs.frenzyTimer > 0) parts.push(`🔥3× ${formatTimer(game.buffs.frenzyTimer)}`);
+  if (game.buffs.blessingTimer > 0) parts.push(`🌧️2.5× ${formatTimer(game.buffs.blessingTimer)}`);
+  if (game.buffs.goldenCharges > 0) parts.push(`✨${game.buffs.goldenCharges}★`);
+  if (parts.length > 0) {
+    buffPillEl.textContent = parts.join(' • ');
+    buffPillEl.classList.remove('hidden');
+  } else {
+    buffPillEl.classList.add('hidden');
+  }
+
+  const m = game.merchant;
+  const merchantAvailable = Boolean(m && m.state === 'shop' && !m.bought);
+  btnMerchantAlert.classList.toggle('hidden', !merchantAvailable);
+
+  if (!merchantModalEl.classList.contains('hidden')) {
+    if (!merchantAvailable) {
+      merchantModalEl.classList.add('hidden');
+    } else {
+      merchantTimerEl.textContent = `Sai em ${Math.ceil(m.stayTimer)}s`;
+      btnBuyMerchant.disabled = game.state.gold < m.offer.cost;
+    }
+  }
+}
+
+function openMerchantModal() {
+  if (!game || !game.merchant || game.merchant.state !== 'shop' || game.merchant.bought) return;
+  const m = game.merchant;
+  merchantTitleEl.textContent = m.offer.title;
+  merchantDescEl.textContent = m.offer.desc;
+  merchantTimerEl.textContent = `Sai em ${Math.ceil(m.stayTimer)}s`;
+  btnBuyMerchant.textContent = `Comprar (${m.offer.cost}g)`;
+  btnBuyMerchant.disabled = game.state.gold < m.offer.cost;
+  merchantModalEl.classList.remove('hidden');
 }
 
 function updateHud() {
@@ -100,7 +143,7 @@ function updateHud() {
   statXpFillEl.style.width = `${pct}%`;
 
   questDotEl.classList.toggle('hidden', !game.isQuestReady());
-  updatePomodoroBadge();
+  updateLiveBadges();
 
   btnWeather.classList.toggle('active', Boolean(s.settings.weatherEnabled));
   btnGoblin.classList.toggle('active', Boolean(s.settings.goblinEnabled));
@@ -523,6 +566,17 @@ btnZoomIn.addEventListener('click', () => game && game.setZoom(game.zoom + 0.18)
 btnZoomOut.addEventListener('click', () => game && game.setZoom(game.zoom - 0.18));
 btnCenter.addEventListener('click', () => game && game.centerCamera());
 
+btnMerchantAlert.addEventListener('click', () => openMerchantModal());
+btnCloseMerchant.addEventListener('click', () => merchantModalEl.classList.add('hidden'));
+merchantModalEl.addEventListener('click', (e) => {
+  if (e.target === merchantModalEl) merchantModalEl.classList.add('hidden');
+});
+btnBuyMerchant.addEventListener('click', () => {
+  if (game && game.buyMerchantOffer()) {
+    merchantModalEl.classList.add('hidden');
+  }
+});
+
 btnWeather.addEventListener('click', () => {
   if (!game) return;
   const next = !game.state.settings.weatherEnabled;
@@ -565,7 +619,8 @@ async function bootstrap() {
 
   game = new MobileFarmGame(canvas, state, {
     onStateChange: () => updateHud(),
-    onToast: (msg) => showToast(msg)
+    onToast: (msg) => showToast(msg),
+    onOpenMerchant: () => openMerchantModal()
   });
 
   const offline = game.applyOfflineProgress();
@@ -577,9 +632,9 @@ async function bootstrap() {
   updateHud();
 
   setInterval(() => {
-    if (game && game.pomodoro.active) {
-      updatePomodoroBadge();
-      if (openTab === 'quests') renderPanel();
+    if (game) {
+      updateLiveBadges();
+      if (game.pomodoro.active && openTab === 'quests') renderPanel();
     }
   }, 1000);
 

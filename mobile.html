@@ -33,6 +33,8 @@
         <span class="xp-bar"><span id="stat-xp-fill"></span></span>
       </div>
       <span id="pomo-pill" class="pomo-pill hidden"></span>
+      <span id="buff-pill" class="buff-pill hidden"></span>
+      <button id="btn-merchant-alert" class="merchant-pill hidden">🛒 Oferta!</button>
     </div>
     <div class="top-actions">
       <button id="btn-weather" class="icon-btn active" aria-label="Clima">🌦️</button>
@@ -50,6 +52,22 @@
 
   <div id="pan-hint" class="pan-hint">Arraste o mapa para explorar a fazenda</div>
   <div id="toast" class="toast hidden"></div>
+
+  <!-- Popup compacto do Mercador Viajante -->
+  <div id="merchant-modal" class="merchant-modal hidden">
+    <div class="merchant-card">
+      <div class="merchant-head">
+        <strong>🛒 Mercador Viajante</strong>
+        <button id="btn-close-merchant" class="sheet-close" aria-label="Fechar">✕</button>
+      </div>
+      <div id="merchant-title" class="merchant-title"></div>
+      <div id="merchant-desc" class="merchant-desc"></div>
+      <div class="merchant-foot">
+        <span id="merchant-timer" class="merchant-timer"></span>
+        <button id="btn-buy-merchant" class="buy-btn prestige-btn">Comprar</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Gaveta retrátil (bottom sheet) sob demanda -->
   <aside id="sheet" class="sheet hidden">
