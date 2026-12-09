@@ -368,11 +368,11 @@ function renderDrawer() {
     pCard.innerHTML = `
       <img class="card-icon" src="${getUiIconPath('sandtimer.png')}" alt="" />
       <div class="card-info">
-        <div class="card-title">Modo Foco (Pomodoro 2×)</div>
+        <div class="card-title">Modo Foco (Pomodoro 1.6×)</div>
         <div class="card-sub">${
           game.pomodoro.active
-            ? `Faltam ${formatTimer(game.pomodoro.remainingSec)} • Produção 2× ativa!`
-            : 'Foque no trabalho e ganhe 2× crescimento/ouro'
+            ? `Faltam ${formatTimer(game.pomodoro.remainingSec)} • Produção 1.6× ativa!`
+            : 'Foque no trabalho e ganhe 1.6× crescimento/ouro'
         }</div>
       </div>
     `;
@@ -444,8 +444,8 @@ function renderDrawer() {
         <div class="card-title">⭐ Prestígio (Temporada ${curTemp} • ${curStars}⭐)</div>
         <div class="card-sub">${
           canP
-            ? `Reseta a fazenda por +${starsGain}⭐ (+${starsGain * 35}% ouro, +${starsGain * 15}% crescimento). Próxima temporada mais difícil!`
-            : `Alcance Nível 8 ou 4.500g na temporada para renascer com bônus permanentes.`
+            ? `Reseta a fazenda por +${starsGain}⭐ (+${starsGain * 20}% ouro, +${starsGain * 8}% crescimento). Próxima temporada mais difícil!`
+            : `Alcance Nível 12 ou 45.000g na temporada para renascer com bônus permanentes.`
         }</div>
       </div>
     `;

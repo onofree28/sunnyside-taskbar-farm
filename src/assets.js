@@ -42,17 +42,17 @@ export const SKELETON_ANIMS = {
 };
 
 export const CROPS_DATA = [
-  { id: 'wheat', name: 'Trigo', growTime: 10, value: 6, xp: 4, unlockCost: 0 },
-  { id: 'radish', name: 'Rabanete', growTime: 14, value: 11, xp: 6, unlockCost: 35 },
-  { id: 'carrot', name: 'Cenoura', growTime: 18, value: 17, xp: 9, unlockCost: 85 },
-  { id: 'potato', name: 'Batata', growTime: 22, value: 25, xp: 12, unlockCost: 160 },
-  { id: 'parsnip', name: 'Pastinaca', growTime: 26, value: 36, xp: 16, unlockCost: 280 },
-  { id: 'cabbage', name: 'Repolho', growTime: 32, value: 52, xp: 22, unlockCost: 460 },
-  { id: 'kale', name: 'Couve', growTime: 36, value: 68, xp: 28, unlockCost: 700 },
-  { id: 'beetroot', name: 'Beterraba', growTime: 42, value: 92, xp: 36, unlockCost: 1050 },
-  { id: 'cauliflower', name: 'Couve-flor', growTime: 50, value: 128, xp: 48, unlockCost: 1550 },
-  { id: 'pumpkin', name: 'Abóbora', growTime: 60, value: 180, xp: 65, unlockCost: 2300 },
-  { id: 'sunflower', name: 'Girassol', growTime: 72, value: 260, xp: 90, unlockCost: 3400 }
+  { id: 'wheat', name: 'Trigo', growTime: 18, value: 5, xp: 3, unlockCost: 0 },
+  { id: 'radish', name: 'Rabanete', growTime: 26, value: 10, xp: 5, unlockCost: 90 },
+  { id: 'carrot', name: 'Cenoura', growTime: 36, value: 18, xp: 8, unlockCost: 260 },
+  { id: 'potato', name: 'Batata', growTime: 48, value: 30, xp: 12, unlockCost: 620 },
+  { id: 'parsnip', name: 'Pastinaca', growTime: 62, value: 48, xp: 17, unlockCost: 1350 },
+  { id: 'cabbage', name: 'Repolho', growTime: 80, value: 75, xp: 24, unlockCost: 2800 },
+  { id: 'kale', name: 'Couve', growTime: 96, value: 112, xp: 32, unlockCost: 5200 },
+  { id: 'beetroot', name: 'Beterraba', growTime: 118, value: 165, xp: 42, unlockCost: 9500 },
+  { id: 'cauliflower', name: 'Couve-flor', growTime: 145, value: 240, xp: 55, unlockCost: 17500 },
+  { id: 'pumpkin', name: 'Abóbora', growTime: 180, value: 360, xp: 75, unlockCost: 32000 },
+  { id: 'sunflower', name: 'Girassol', growTime: 220, value: 540, xp: 105, unlockCost: 60000 }
 ];
 
 export const ANIMAL_TYPES = [
@@ -63,9 +63,9 @@ export const ANIMAL_TYPES = [
     frames: 4,
     dropId: 'egg',
     dropSprite: 'Elements/Crops/egg.png',
-    dropValue: 18,
-    interval: 26,
-    cost: 120
+    dropValue: 16,
+    interval: 42,
+    cost: 320
   },
   {
     id: 'cow',
@@ -74,9 +74,9 @@ export const ANIMAL_TYPES = [
     frames: 4,
     dropId: 'milk',
     dropSprite: 'Elements/Crops/milk.png',
-    dropValue: 42,
-    interval: 36,
-    cost: 340
+    dropValue: 48,
+    interval: 56,
+    cost: 1100
   },
   {
     id: 'sheep',
@@ -85,9 +85,9 @@ export const ANIMAL_TYPES = [
     frames: 4,
     dropId: 'wool',
     dropSprite: 'Elements/Crops/seeds_generic.png',
-    dropValue: 68,
-    interval: 42,
-    cost: 680
+    dropValue: 95,
+    interval: 68,
+    cost: 2800
   },
   {
     id: 'pig',
@@ -96,9 +96,9 @@ export const ANIMAL_TYPES = [
     frames: 4,
     dropId: 'truffle',
     dropSprite: 'Elements/Crops/potato_05.png',
-    dropValue: 110,
-    interval: 48,
-    cost: 1200
+    dropValue: 190,
+    interval: 78,
+    cost: 6500
   }
 ];
 

@@ -333,11 +333,11 @@ function renderPanel() {
     pCard.innerHTML = `
       <img class="card-icon" src="${getUiIconPath('sandtimer.png')}" alt="" />
       <div class="card-info">
-        <div class="card-title">Modo Foco (Pomodoro 2×)</div>
+        <div class="card-title">Modo Foco (Pomodoro 1.6×)</div>
         <div class="card-sub">${
           game.pomodoro.active
-            ? `Faltam ${formatTimer(game.pomodoro.remainingSec)} • Produção 2×!`
-            : 'Ganhe 2× velocidade e ouro enquanto foca'
+            ? `Faltam ${formatTimer(game.pomodoro.remainingSec)} • Produção 1.6×!`
+            : 'Ganhe 1.6× velocidade e ouro enquanto foca'
         }</div>
       </div>
     `;
@@ -401,8 +401,8 @@ function renderPanel() {
         <div class="card-title">⭐ Prestígio (Temp. ${curTemp} • ${curStars}⭐)</div>
         <div class="card-sub">${
           canP
-            ? `Reseta por +${starsGain}⭐ (+${starsGain * 35}% ouro, +${starsGain * 15}% crescimento).`
-            : 'Alcance Nível 8 ou 4.500g para renascer com bônus.'
+            ? `Reseta por +${starsGain}⭐ (+${starsGain * 20}% ouro, +${starsGain * 8}% crescimento).`
+            : 'Alcance Nível 12 ou 45.000g para renascer com bônus.'
         }</div>
       </div>
     `;

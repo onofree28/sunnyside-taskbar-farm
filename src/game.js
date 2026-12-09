@@ -112,32 +112,32 @@ export const UPGRADE_DEFS = [
   {
     id: 'growthSpeed',
     name: 'Solo Fértil',
-    desc: '+18% velocidade de crescimento',
-    baseCost: 40,
-    mult: 1.65,
+    desc: '+12% velocidade de crescimento',
+    baseCost: 95,
+    mult: 1.85,
     max: 10
   },
   {
     id: 'harvestValue',
     name: 'Colheita Premium',
-    desc: '+25% ouro por venda',
-    baseCost: 55,
-    mult: 1.7,
+    desc: '+15% ouro por venda',
+    baseCost: 120,
+    mult: 1.9,
     max: 10
   },
   {
     id: 'workerSpeed',
     name: 'Botas Ágeis',
-    desc: '+15% rapidez dos fazendeiros',
-    baseCost: 45,
-    mult: 1.6,
+    desc: '+10% rapidez dos fazendeiros',
+    baseCost: 100,
+    mult: 1.8,
     max: 8
   },
   {
     id: 'autoCollect',
     name: 'Coleta Automática',
     desc: 'Recolhe ovos, leite e peixes sozinho',
-    baseCost: 90,
+    baseCost: 450,
     mult: 2.2,
     max: 1
   },
@@ -145,31 +145,31 @@ export const UPGRADE_DEFS = [
     id: 'guard',
     name: 'Guarda da Fazenda',
     desc: 'Patrulha e ataca invasores/chefes com espada',
-    baseCost: 140,
-    mult: 2.1,
+    baseCost: 520,
+    mult: 2.5,
     max: 3
   },
   {
     id: 'windmill',
     name: 'Moinho de Vento',
-    desc: 'Moinho animado +25% produção global',
-    baseCost: 180,
+    desc: 'Moinho animado +20% produção global',
+    baseCost: 1200,
     mult: 2.5,
     max: 1
   },
   {
     id: 'cottage',
     name: 'Casinha da Fazenda',
-    desc: 'Chaminé viva, +2 ajudantes e +30% offline',
-    baseCost: 220,
+    desc: '2ª cabana, +2 ajudantes e +30% offline',
+    baseCost: 2200,
     mult: 2.5,
     max: 1
   },
   {
     id: 'pond',
     name: 'Laguinho & Pesca',
-    desc: 'Pescador automático + patinho no lago',
-    baseCost: 260,
+    desc: 'Pescador automático + patinho e barco',
+    baseCost: 3600,
     mult: 2.5,
     max: 1
   },
@@ -177,7 +177,7 @@ export const UPGRADE_DEFS = [
     id: 'keeperChicken',
     name: 'Cuidador do Galinheiro',
     desc: 'Cuida das galinhas, colhe ovos e +35% produção',
-    baseCost: 180,
+    baseCost: 650,
     mult: 2.2,
     max: 1
   },
@@ -185,7 +185,7 @@ export const UPGRADE_DEFS = [
     id: 'keeperCow',
     name: 'Cuidador das Vacas',
     desc: 'Cuida do pasto, colhe leite e +35% produção',
-    baseCost: 380,
+    baseCost: 1800,
     mult: 2.2,
     max: 1
   },
@@ -193,7 +193,7 @@ export const UPGRADE_DEFS = [
     id: 'keeperSheep',
     name: 'Cuidador das Ovelhas',
     desc: 'Cuida do aprisco, colhe lã e +35% produção',
-    baseCost: 620,
+    baseCost: 4200,
     mult: 2.2,
     max: 1
   },
@@ -201,30 +201,30 @@ export const UPGRADE_DEFS = [
     id: 'keeperPig',
     name: 'Cuidador dos Porcos',
     desc: 'Cuida do curral, colhe trufas e +35% produção',
-    baseCost: 980,
+    baseCost: 8500,
     mult: 2.2,
     max: 1
   }
 ];
 
 export function getUpgradeCost(def, currentLevel, prestigeCount = 0) {
-  const seasonScale = 1 + prestigeCount * 0.25;
+  const seasonScale = 1 + prestigeCount * 0.35;
   return Math.round(def.baseCost * Math.pow(def.mult, currentLevel) * seasonScale);
 }
 
 export function getPlotCost(currentPlots, prestigeCount = 0) {
-  const seasonScale = 1 + prestigeCount * 0.2;
-  return Math.round(30 * Math.pow(1.48, Math.max(0, currentPlots - 5)) * seasonScale);
+  const seasonScale = 1 + prestigeCount * 0.3;
+  return Math.round(75 * Math.pow(1.62, Math.max(0, currentPlots - 5)) * seasonScale);
 }
 
 export function getHelperCost(currentHelpers, prestigeCount = 0) {
-  const seasonScale = 1 + prestigeCount * 0.22;
-  return Math.round(75 * Math.pow(2.05, Math.max(0, currentHelpers - 1)) * seasonScale);
+  const seasonScale = 1 + prestigeCount * 0.32;
+  return Math.round(220 * Math.pow(2.35, Math.max(0, currentHelpers - 1)) * seasonScale);
 }
 
 export function getAnimalCost(typeDef, owned, prestigeCount = 0) {
-  const seasonScale = 1 + prestigeCount * 0.22;
-  return Math.round(typeDef.cost * Math.pow(1.6, owned) * seasonScale);
+  const seasonScale = 1 + prestigeCount * 0.32;
+  return Math.round(typeDef.cost * Math.pow(1.85, owned) * seasonScale);
 }
 
 export function getCropById(id) {
@@ -406,8 +406,8 @@ export class FarmGame {
   getPrestigeStarsPreview() {
     const earned = this.state.totalGoldEarned || 0;
     const lvl = this.state.level || 1;
-    if (lvl < 8 && earned < 4500) return 0;
-    const raw = Math.floor(Math.sqrt(earned / 2200) + Math.max(0, lvl - 5) * 0.45);
+    if (lvl < 12 && earned < 45000) return 0;
+    const raw = Math.floor(Math.sqrt(earned / 22000) + Math.max(0, lvl - 10) * 0.4);
     return Math.max(1, raw);
   }
 
@@ -416,11 +416,11 @@ export class FarmGame {
   }
 
   getPrestigeGoldMultiplier() {
-    return 1 + (this.state.prestigeStars || 0) * 0.35;
+    return 1 + (this.state.prestigeStars || 0) * 0.2;
   }
 
   getPrestigeGrowthMultiplier() {
-    return 1 + (this.state.prestigeStars || 0) * 0.15;
+    return 1 + (this.state.prestigeStars || 0) * 0.08;
   }
 
   performPrestige() {
@@ -586,9 +586,9 @@ export class FarmGame {
   }
 
   rollGolden() {
-    const base = this.pomodoro.active ? 0.18 : 0.1;
+    const base = this.pomodoro.active ? 0.11 : 0.06;
     const seasonBonus = this.getSeason().goldenBonus || 0;
-    const prestigeBonus = Math.min(0.25, (this.state.prestigeCount || 0) * 0.05);
+    const prestigeBonus = Math.min(0.2, (this.state.prestigeCount || 0) * 0.03);
     return Math.random() < base + seasonBonus + prestigeBonus;
   }
 
@@ -804,32 +804,32 @@ export class FarmGame {
   }
 
   getGrowthMultiplier() {
-    const base = 1 + (this.state.upgrades.growthSpeed || 0) * 0.18;
-    const mill = this.state.upgrades.windmill ? 1.25 : 1;
-    const rain = this.isRaining ? 1.4 : 1;
-    const focus = this.pomodoro.active ? 2.0 : 1;
+    const base = 1 + (this.state.upgrades.growthSpeed || 0) * 0.12;
+    const mill = this.state.upgrades.windmill ? 1.2 : 1;
+    const rain = this.isRaining ? 1.3 : 1;
+    const focus = this.pomodoro.active ? 1.6 : 1;
     const season = this.getSeason().growthMult;
     const prestige = this.getPrestigeGrowthMultiplier();
     return base * mill * rain * focus * season * prestige;
   }
 
   getValueMultiplier() {
-    const base = 1 + (this.state.upgrades.harvestValue || 0) * 0.25;
-    const mill = this.state.upgrades.windmill ? 1.25 : 1;
-    const levelBonus = 1 + (this.state.level - 1) * 0.05;
-    const focus = this.pomodoro.active ? 2.0 : 1;
+    const base = 1 + (this.state.upgrades.harvestValue || 0) * 0.15;
+    const mill = this.state.upgrades.windmill ? 1.2 : 1;
+    const levelBonus = 1 + (this.state.level - 1) * 0.03;
+    const focus = this.pomodoro.active ? 1.6 : 1;
     const diff = this.getDifficulty().rewardMult;
     const prestige = this.getPrestigeGoldMultiplier();
     return base * mill * levelBonus * focus * diff * prestige;
   }
 
   getWorkerSpeed() {
-    const focus = this.pomodoro.active ? 1.25 : 1;
-    return 72 * (1 + (this.state.upgrades.workerSpeed || 0) * 0.15) * focus;
+    const focus = this.pomodoro.active ? 1.2 : 1;
+    return 70 * (1 + (this.state.upgrades.workerSpeed || 0) * 0.1) * focus;
   }
 
   getXpForNextLevel() {
-    return Math.round(45 * Math.pow(1.42, this.state.level - 1));
+    return Math.round(90 * Math.pow(1.52, this.state.level - 1));
   }
 
   getNightFactor() {
@@ -1440,7 +1440,7 @@ export class FarmGame {
           w.x += Math.sign(dx) * (speed * 0.92) * dt;
         } else {
           const crop = getCropById(w.carryingCrop);
-          const goldMult = (w.carryingGolden ? 3 : 1) * this.getCropMarketMultiplier(crop.id);
+          const goldMult = (w.carryingGolden ? 2.5 : 1) * this.getCropMarketMultiplier(crop.id);
           const gold = Math.max(1, Math.round(crop.value * this.getValueMultiplier() * goldMult));
           this.state.harvests += 1;
           if (w.carryingGolden) this.state.goldenHarvests = (this.state.goldenHarvests || 0) + 1;
@@ -1954,8 +1954,8 @@ export class FarmGame {
         if (p.state === 'ready') {
           const crop = getCropById(p.cropId);
           const wasGolden = p.isGolden;
-          const mult = (wasGolden ? 3 : 1) * this.getCropMarketMultiplier(crop.id);
-          const gold = Math.max(1, Math.round(crop.value * this.getValueMultiplier() * 1.25 * mult));
+          const mult = (wasGolden ? 2.5 : 1) * this.getCropMarketMultiplier(crop.id);
+          const gold = Math.max(1, Math.round(crop.value * this.getValueMultiplier() * 1.15 * mult));
           p.state = 'empty';
           p.progress = 0;
           p.watered = false;

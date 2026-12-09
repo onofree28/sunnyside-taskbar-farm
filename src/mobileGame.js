@@ -271,40 +271,40 @@ export class MobileFarmGame {
   getPrestigeStarsPreview() {
     const earned = this.state.totalGoldEarned || 0;
     const lvl = this.state.level || 1;
-    if (lvl < 8 && earned < 4500) return 0;
-    return Math.max(1, Math.floor(Math.sqrt(earned / 2200) + Math.max(0, lvl - 5) * 0.45));
+    if (lvl < 12 && earned < 45000) return 0;
+    return Math.max(1, Math.floor(Math.sqrt(earned / 22000) + Math.max(0, lvl - 10) * 0.4));
   }
 
   canPrestige() { return this.getPrestigeStarsPreview() > 0; }
-  getPrestigeGoldMultiplier() { return 1 + (this.state.prestigeStars || 0) * 0.35; }
-  getPrestigeGrowthMultiplier() { return 1 + (this.state.prestigeStars || 0) * 0.15; }
+  getPrestigeGoldMultiplier() { return 1 + (this.state.prestigeStars || 0) * 0.2; }
+  getPrestigeGrowthMultiplier() { return 1 + (this.state.prestigeStars || 0) * 0.08; }
 
   getGrowthMultiplier() {
-    const base = 1 + (this.state.upgrades.growthSpeed || 0) * 0.18;
-    const mill = this.state.upgrades.windmill ? 1.25 : 1;
-    const rain = this.isRaining ? 1.4 : 1;
-    const focus = this.pomodoro.active ? 2.0 : 1;
+    const base = 1 + (this.state.upgrades.growthSpeed || 0) * 0.12;
+    const mill = this.state.upgrades.windmill ? 1.2 : 1;
+    const rain = this.isRaining ? 1.3 : 1;
+    const focus = this.pomodoro.active ? 1.6 : 1;
     const season = this.getSeason().growthMult;
     return base * mill * rain * focus * season * this.getPrestigeGrowthMultiplier();
   }
 
   getValueMultiplier() {
-    const base = 1 + (this.state.upgrades.harvestValue || 0) * 0.25;
-    const mill = this.state.upgrades.windmill ? 1.25 : 1;
-    const levelBonus = 1 + (this.state.level - 1) * 0.05;
-    const focus = this.pomodoro.active ? 2.0 : 1;
+    const base = 1 + (this.state.upgrades.harvestValue || 0) * 0.15;
+    const mill = this.state.upgrades.windmill ? 1.2 : 1;
+    const levelBonus = 1 + (this.state.level - 1) * 0.03;
+    const focus = this.pomodoro.active ? 1.6 : 1;
     const diff = this.getDifficulty().rewardMult;
     return base * mill * levelBonus * focus * diff * this.getPrestigeGoldMultiplier();
   }
 
   getWorkerSpeed() {
-    const focus = this.pomodoro.active ? 1.25 : 1;
-    const rested = this.restedBuffTimer > 0 ? 1.25 : 1;
-    return 82 * (1 + (this.state.upgrades.workerSpeed || 0) * 0.15) * focus * rested;
+    const focus = this.pomodoro.active ? 1.2 : 1;
+    const rested = this.restedBuffTimer > 0 ? 1.2 : 1;
+    return 76 * (1 + (this.state.upgrades.workerSpeed || 0) * 0.1) * focus * rested;
   }
 
   getXpForNextLevel() {
-    return Math.round(45 * Math.pow(1.42, this.state.level - 1));
+    return Math.round(90 * Math.pow(1.52, this.state.level - 1));
   }
 
   getNightFactor() {
@@ -369,9 +369,9 @@ export class MobileFarmGame {
   }
 
   rollGolden() {
-    const base = this.pomodoro.active ? 0.18 : 0.1;
+    const base = this.pomodoro.active ? 0.11 : 0.06;
     const seasonBonus = this.getSeason().goldenBonus || 0;
-    const prestigeBonus = Math.min(0.25, (this.state.prestigeCount || 0) * 0.05);
+    const prestigeBonus = Math.min(0.2, (this.state.prestigeCount || 0) * 0.03);
     return Math.random() < base + seasonBonus + prestigeBonus;
   }
 
@@ -1103,7 +1103,7 @@ export class MobileFarmGame {
           w.anim = 'carry';
         } else {
           const crop = getCropById(w.carryingCrop);
-          const goldMult = (w.carryingGolden ? 3 : 1) * this.getCropMarketMultiplier(crop.id);
+          const goldMult = (w.carryingGolden ? 2.5 : 1) * this.getCropMarketMultiplier(crop.id);
           const gold = Math.max(1, Math.round(crop.value * this.getValueMultiplier() * goldMult));
           this.state.harvests += 1;
           if (w.carryingGolden) this.state.goldenHarvests = (this.state.goldenHarvests || 0) + 1;
@@ -1554,8 +1554,8 @@ export class MobileFarmGame {
         if (p.state === 'ready') {
           const crop = getCropById(p.cropId);
           const wasGolden = p.isGolden;
-          const mult = (wasGolden ? 3 : 1) * this.getCropMarketMultiplier(crop.id);
-          const gold = Math.max(1, Math.round(crop.value * this.getValueMultiplier() * 1.25 * mult));
+          const mult = (wasGolden ? 2.5 : 1) * this.getCropMarketMultiplier(crop.id);
+          const gold = Math.max(1, Math.round(crop.value * this.getValueMultiplier() * 1.15 * mult));
           p.state = 'empty'; p.progress = 0; p.watered = false; p.isGolden = false;
           this.state.harvests += 1;
           if (wasGolden) this.state.goldenHarvests = (this.state.goldenHarvests || 0) + 1;
