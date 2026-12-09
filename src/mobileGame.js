@@ -211,6 +211,9 @@ export class MobileFarmGame {
     this.rainTimer = 95 + Math.random() * 60;
     this.cottageBuildTimer = 0;
     this.constructions = [];
+    this.crateContents = [];
+    this.crateTosses = [];
+    this.crateBounce = 0;
     this.restedBuffTimer = 0;
     this.wasNight = false;
 
@@ -925,6 +928,7 @@ export class MobileFarmGame {
     this.updateWeather(cdt);
     this.updatePlots(cdt);
     this.updateWorkers(cdt);
+    this.updateCrateTosses(cdt);
     this.updateKeepers(cdt);
     this.updateGuard(cdt);
     this.updateAnimals(cdt);
@@ -1087,6 +1091,116 @@ export class MobileFarmGame {
     return false;
   }
 
+  isInsideGarden(x, y) {
+    return x > 508 && x < 772 && y > 350 && y < 580;
+  }
+
+  getSolidBoxes(includeGarden = true) {
+    const boxes = [
+      // Lake (1024..1280, 352..544) with comfortable shore margin
+      { x: 1012, y: 342, w: 280, h: 214 },
+      // 4 Animal pens (never entered by raiders, guard, or field workers)
+      { x: 88, y: 344, w: 272, h: 176 },
+      { x: 88, y: 600, w: 272, h: 208 },
+      { x: 440, y: 696, w: 272, h: 208 },
+      { x: 760, y: 696, w: 272, h: 208 }
+    ];
+    if (includeGarden) {
+      boxes.push({ x: 506, y: 346, w: 270, h: 238 });
+    }
+    return boxes;
+  }
+
+  moveNav(ent, tx, ty, speed, dt, opts = {}) {
+    const allowGarden = Boolean(opts.allowGarden);
+    const inGardenNow = this.isInsideGarden(ent.x, ent.y);
+    const targetInGarden = this.isInsideGarden(tx, ty);
+
+    // Gate-aware routing for the fenced 4x4 garden (gate at x=640, y=352)
+    let goalX = tx;
+    let goalY = ty;
+    let blockGarden = true;
+
+    if (allowGarden) {
+      if (!inGardenNow && targetInGarden) {
+        if (Math.abs(ent.x - 640) > 26 || ent.y > 356) {
+          goalX = 640;
+          goalY = 330;
+          blockGarden = true;
+        } else {
+          blockGarden = false;
+        }
+      } else if (inGardenNow && !targetInGarden) {
+        if (Math.abs(ent.x - 640) > 24 || ent.y > 362) {
+          goalX = 640;
+          goalY = 342;
+          blockGarden = false;
+        } else {
+          goalX = 640;
+          goalY = 324;
+          blockGarden = false;
+        }
+      } else if (inGardenNow && targetInGarden) {
+        blockGarden = false;
+      }
+    }
+
+    const dx = goalX - ent.x;
+    const dy = goalY - ent.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= 6) {
+      return goalX === tx && goalY === ty;
+    }
+
+    ent.facingLeft = dx < -1;
+    const step = Math.min(d, speed * dt);
+    let nx = ent.x + (dx / d) * step;
+    let ny = ent.y + (dy / d) * step;
+
+    const boxes = this.getSolidBoxes(blockGarden);
+    for (const b of boxes) {
+      if (nx > b.x && nx < b.x + b.w && ny > b.y && ny < b.y + b.h) {
+        const dLeft = Math.abs(nx - b.x);
+        const dRight = Math.abs(b.x + b.w - nx);
+        const dTop = Math.abs(ny - b.y);
+        const dBot = Math.abs(b.y + b.h - ny);
+        const m = Math.min(dLeft, dRight, dTop, dBot);
+        if (m === dTop) {
+          ny = b.y - 1;
+          nx += (goalX >= ent.x ? 1 : -1) * step * 0.7;
+        } else if (m === dBot) {
+          ny = b.y + b.h + 1;
+          nx += (goalX >= ent.x ? 1 : -1) * step * 0.7;
+        } else if (m === dLeft) {
+          nx = b.x - 1;
+          ny += (goalY >= ent.y ? 1 : -1) * step * 0.7;
+        } else {
+          nx = b.x + b.w + 1;
+          ny += (goalY >= ent.y ? 1 : -1) * step * 0.7;
+        }
+      }
+    }
+
+    ent.x = nx;
+    ent.y = ny;
+    return false;
+  }
+
+  updateCrateTosses(dt) {
+    if (this.crateBounce > 0) this.crateBounce = Math.max(0, this.crateBounce - dt * 4.5);
+    for (let i = this.crateTosses.length - 1; i >= 0; i--) {
+      const t = this.crateTosses[i];
+      t.t += dt / t.dur;
+      if (t.t >= 1) {
+        this.crateContents.push({ cropId: t.cropId, isGolden: t.isGolden });
+        if (this.crateContents.length > 3) this.crateContents.shift();
+        this.crateBounce = 1;
+        this.spawnParticles(ZONES.crate.x, ZONES.crate.y - 14, t.isGolden ? '#fff07c' : '#ffd966', 6);
+        this.crateTosses.splice(i, 1);
+      }
+    }
+  }
+
   updateWorkers(dt) {
     const speed = this.getWorkerSpeed();
     const restTime = this.isRestTime();
@@ -1101,7 +1215,7 @@ export class MobileFarmGame {
         const homeDoorX = w.home.x;
         const homeDoorY = w.home.y + 8;
         if (!w.resting) {
-          const arrived = this.moveTowards(w, homeDoorX, homeDoorY, speed * 0.9, dt);
+          const arrived = this.moveNav(w, homeDoorX, homeDoorY, speed * 0.9, dt, { allowGarden: true });
           w.anim = arrived ? 'idle' : 'walk';
           if (arrived) w.resting = true;
         }
@@ -1136,12 +1250,12 @@ export class MobileFarmGame {
         } else {
           w.idleTimer -= dt;
           if (w.wanderX !== null) {
-            const arrived = this.moveTowards(w, w.wanderX, w.wanderY, speed * 0.55, dt);
+            const arrived = this.moveNav(w, w.wanderX, w.wanderY, speed * 0.55, dt, { allowGarden: true });
             w.anim = arrived ? 'idle' : 'walk';
             if (arrived) { w.wanderX = null; w.idleTimer = 1.6 + Math.random() * 2.2; }
           } else if (w.idleTimer <= 0) {
-            w.wanderX = 480 + Math.random() * 340;
-            w.wanderY = 260 + Math.random() * 330;
+            w.wanderX = 540 + Math.random() * 200;
+            w.wanderY = 390 + Math.random() * 150;
           } else {
             w.anim = 'idle';
           }
@@ -1149,7 +1263,7 @@ export class MobileFarmGame {
       } else if (w.state === 'move_to_plot') {
         const p = w.targetPlot;
         if (!p) { w.state = 'idle'; continue; }
-        const arrived = this.moveTowards(w, p.x - 16, p.y + 4, speed, dt);
+        const arrived = this.moveNav(w, p.x - 16, p.y + 4, speed, dt, { allowGarden: true });
         if (!arrived) {
           w.anim = 'walk';
         } else {
@@ -1203,7 +1317,7 @@ export class MobileFarmGame {
           }
         }
       } else if (w.state === 'carry_to_crate') {
-        const arrived = this.moveTowards(w, ZONES.crate.x + 14, ZONES.crate.y + 18, speed * 0.92, dt);
+        const arrived = this.moveNav(w, ZONES.crate.x + 14, ZONES.crate.y + 22, speed * 0.92, dt, { allowGarden: true });
         if (!arrived) {
           w.anim = 'carry';
         } else {
@@ -1215,7 +1329,16 @@ export class MobileFarmGame {
           this.addGold(gold, ZONES.crate.x, ZONES.crate.y - 26, w.carryingGolden);
           this.addXp(crop.xp * (w.carryingGolden ? 2 : 1));
           this.recordQuestProgress('harvest', 1);
-          this.spawnParticles(ZONES.crate.x, ZONES.crate.y - 8, w.carryingGolden ? '#fff07c' : '#ffd966', 7);
+          this.crateTosses.push({
+            cropId: w.carryingCrop,
+            isGolden: w.carryingGolden,
+            sx: w.x,
+            sy: w.y - 42,
+            ex: ZONES.crate.x,
+            ey: ZONES.crate.y - 16,
+            t: 0,
+            dur: 0.36
+          });
           audio.playCoin();
           w.carryingCrop = null; w.carryingGolden = false;
           w.state = 'idle'; w.anim = 'idle';
@@ -1320,7 +1443,7 @@ export class MobileFarmGame {
 
     const moveSpeed = 115 + guardLvl * 18;
     if (target) {
-      const arrived = this.moveTowards(g, target.x - 18, target.y, moveSpeed, dt);
+      const arrived = this.moveNav(g, target.x - 18, target.y, moveSpeed, dt, { allowGarden: true });
       if (!arrived) g.anim = 'run';
       else {
         g.facingLeft = target.x < g.x;
@@ -1334,15 +1457,26 @@ export class MobileFarmGame {
     }
 
     if (g.targetX !== null) {
-      const arrived = this.moveTowards(g, g.targetX, g.targetY, 48, dt);
+      const arrived = this.moveNav(g, g.targetX, g.targetY, 52, dt, { allowGarden: false });
       g.anim = arrived ? 'idle' : 'walk';
       if (arrived) { g.targetX = null; g.waitTimer = 1.6 + Math.random() * 2.4; }
     } else {
       g.waitTimer -= dt;
       g.anim = 'idle';
       if (g.waitTimer <= 0) {
-        g.targetX = 360 + Math.random() * 520;
-        g.targetY = 265 + Math.random() * 380;
+        const patrolWaypoints = [
+          { x: 224, y: 288 },
+          { x: 416, y: 288 },
+          { x: 640, y: 288 },
+          { x: 890, y: 288 },
+          { x: 416, y: 480 },
+          { x: 416, y: 635 },
+          { x: 640, y: 635 },
+          { x: 860, y: 635 }
+        ];
+        const wp = patrolWaypoints[Math.floor(Math.random() * patrolWaypoints.length)];
+        g.targetX = wp.x;
+        g.targetY = wp.y;
       }
     }
   }
@@ -1455,13 +1589,24 @@ export class MobileFarmGame {
     const prestigeHpScale = 1 + (this.state.prestigeCount || 0) * 0.45;
     const baseHp = (isBoss ? 18 : 4) + Math.floor(this.state.level * (isBoss ? 3.2 : 0.9));
     const maxHp = Math.max(2, Math.round(baseHp * diff.hpMult * prestigeHpScale));
-    const fromBottom = Math.random() < 0.5;
+    const entryRoll = Math.random();
+    let sx, sy;
+    if (entryRoll < 0.5) {
+      sx = WORLD_W + 28 + offset * 28;
+      sy = 278 + (offset % 2) * 18;
+    } else if (entryRoll < 0.85) {
+      sx = -28 - offset * 28;
+      sy = 278 + (offset % 2) * 18;
+    } else {
+      sx = 1120 + offset * 24;
+      sy = WORLD_H + 28 + offset * 20;
+    }
     this.visitors.push({
       kind, isBoss, hp: maxHp, maxHp,
       scale: isBoss ? 2.5 : 1.95,
-      x: fromBottom ? 640 + offset * 24 : WORLD_W + 30 + offset * 30,
-      y: fromBottom ? WORLD_H + 30 + offset * 24 : 260 + Math.random() * 360,
-      facingLeft: true,
+      x: sx,
+      y: sy,
+      facingLeft: sx > WORLD_W / 2,
       state: 'enter',
       anim: kind === 'goblin' ? 'run' : 'walk',
       animTime: 0,
@@ -1516,7 +1661,7 @@ export class MobileFarmGame {
       if (v.state === 'enter') {
         const baseSpeed = v.kind === 'skeleton' ? 58 : 88;
         const moveSpeed = v.isBoss ? baseSpeed * 0.72 : baseSpeed;
-        const arrived = this.moveTowards(v, v.targetPlot.x + 14, v.targetPlot.y + 2, moveSpeed, dt);
+        const arrived = this.moveNav(v, v.targetPlot.x + 14, v.targetPlot.y + 2, moveSpeed, dt, { allowGarden: true });
         if (!arrived) v.anim = v.kind === 'goblin' ? 'run' : 'walk';
         else { v.state = 'stealing'; v.anim = v.kind === 'goblin' ? 'doing' : 'attack'; v.stealTimer = 0; }
       } else if (v.state === 'stealing') {
@@ -1536,9 +1681,8 @@ export class MobileFarmGame {
           v.anim = v.hp <= 0 ? (v.kind === 'goblin' ? 'run' : 'walk') : (v.kind === 'goblin' ? 'doing' : 'attack');
         }
       } else if (v.state === 'flee') {
-        v.facingLeft = false;
-        v.x += 170 * dt;
-        if (v.x > WORLD_W + 70) this.visitors.splice(i, 1);
+        const arrived = this.moveNav(v, WORLD_W + 75, 282, 165, dt, { allowGarden: true });
+        if (arrived || v.x > WORLD_W + 60) this.visitors.splice(i, 1);
       }
     }
   }
@@ -2112,7 +2256,7 @@ export class MobileFarmGame {
       if (w.resting) continue;
       renderList.push({
         y: w.y,
-        draw: () => this.drawHuman(ctx, w.x, w.y, w.anim, w.animTime, w.hair, w.facingLeft, 2.0, w.carryingCrop, w.expression)
+        draw: () => this.drawHuman(ctx, w.x, w.y, w.anim, w.animTime, w.hair, w.facingLeft, 2.0, w.carryingCrop, w.expression, w.carryingGolden)
       });
     }
 
@@ -2157,6 +2301,22 @@ export class MobileFarmGame {
     // 8. Construction overlays (selectbox corners + official greenbar progress!)
     for (const c of this.constructions) {
       this.drawConstructionOverlay(ctx, c);
+    }
+
+    // 8.5 Arcing harvested crops tossed into the wooden shipping crate
+    for (const t of this.crateTosses) {
+      const icon = assets.get(`crop_${t.cropId}_5`);
+      if (!icon) continue;
+      const p = Math.min(1, t.t);
+      const px = t.sx + (t.ex - t.sx) * p;
+      const arc = Math.sin(p * Math.PI) * 28;
+      const py = t.sy + (t.ey - t.sy) * p - arc;
+      const s = 1.65 * (1 - p * 0.15);
+      if (t.isGolden) {
+        ctx.fillStyle = 'rgba(255, 232, 102, 0.45)';
+        ctx.beginPath(); ctx.arc(px, py, 12, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.drawImage(icon, Math.round(px - (icon.width * s) / 2), Math.round(py - (icon.height * s) / 2), Math.round(icon.width * s), Math.round(icon.height * s));
     }
 
     // 9. Flying Birds & Weather VFX
@@ -2815,9 +2975,44 @@ export class MobileFarmGame {
   drawCrate(ctx, x, y) {
     const base = assets.get('crate_base');
     const top = assets.get('crate_top');
-    const s = 2.25;
-    if (base) ctx.drawImage(base, Math.round(x - (base.width * s) / 2), Math.round(y - base.height * s + 6), base.width * s, base.height * s);
-    if (top) ctx.drawImage(top, Math.round(x - (top.width * s) / 2), Math.round(y - top.height * s - 10), top.width * s, top.height * s);
+    const bounce = Math.sin(this.crateBounce * Math.PI);
+    const sx = 2.25 * (1 + bounce * 0.1);
+    const sy = 2.25 * (1 - bounce * 0.08);
+
+    // 1. Back/inside of wooden crate
+    if (base) {
+      const bw = Math.round(base.width * sx);
+      const bh = Math.round(base.height * sy);
+      ctx.drawImage(base, Math.round(x - bw / 2), Math.round(y - bh + 6), bw, bh);
+    }
+
+    // 2. Freshly delivered crops piled neatly INSIDE the crate!
+    const slots = [
+      { ox: -7, oy: -18 },
+      { ox: 7, oy: -18 },
+      { ox: 0, oy: -15 }
+    ];
+    for (let i = 0; i < this.crateContents.length; i++) {
+      const item = this.crateContents[i];
+      const icon = assets.get(`crop_${item.cropId}_5`);
+      if (!icon) continue;
+      const slot = slots[i % slots.length];
+      const s = 1.45;
+      const iw = Math.round(icon.width * s);
+      const ih = Math.round(icon.height * s);
+      if (item.isGolden) {
+        ctx.fillStyle = 'rgba(255, 232, 102, 0.4)';
+        ctx.beginPath(); ctx.arc(x + slot.ox, y + slot.oy, 9, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.drawImage(icon, Math.round(x + slot.ox - iw / 2), Math.round(y + slot.oy - ih / 2 + bounce * 2), iw, ih);
+    }
+
+    // 3. Front rim of wooden crate layered over the crops
+    if (top) {
+      const tw = Math.round(top.width * sx);
+      const th = Math.round(top.height * sy);
+      ctx.drawImage(top, Math.round(x - tw / 2), Math.round(y - th - 10), tw, th);
+    }
   }
 
   drawFisher(ctx, fx, fy) {
@@ -2837,7 +3032,7 @@ export class MobileFarmGame {
     }
   }
 
-  drawHuman(ctx, x, y, anim, animTime, hair, facingLeft, scale, carryingCrop, expression) {
+  drawHuman(ctx, x, y, anim, animTime, hair, facingLeft, scale, carryingCrop, expression, carryingGolden = false) {
     const cfg = HUMAN_ANIMS[anim] || HUMAN_ANIMS.idle;
     const frame = animTime * cfg.fps;
     const drawY = y + 25.5 * scale;
@@ -2852,12 +3047,25 @@ export class MobileFarmGame {
     if (carryingCrop) {
       const icon = assets.get(`crop_${carryingCrop}_5`);
       if (icon) {
-        const s = 0.72 * scale;
+        const s = 0.58 * scale;
         const iw = Math.round(icon.width * s);
         const ih = Math.round(icon.height * s);
         const crateCenterY = y - 21.5 * scale;
-        const bob = Math.sin(animTime * cfg.fps * 0.8) * 1.2;
-        ctx.drawImage(icon, Math.round(x - iw / 2), Math.round(crateCenterY - ih / 2 + bob), iw, ih);
+        const bob = Math.sin(animTime * cfg.fps * 0.8) * 1.1;
+        if (carryingGolden) {
+          ctx.fillStyle = 'rgba(255, 232, 102, 0.45)';
+          ctx.beginPath();
+          ctx.arc(x, crateCenterY + bob, 11, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const bundle = [
+          { ox: -4.5, oy: -1.5 },
+          { ox: 4.5, oy: -1.5 },
+          { ox: 0, oy: 1.5 }
+        ];
+        for (const b of bundle) {
+          ctx.drawImage(icon, Math.round(x + b.ox - iw / 2), Math.round(crateCenterY + b.oy - ih / 2 + bob), iw, ih);
+        }
       }
     }
     if (expression) {
