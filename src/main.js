@@ -24,6 +24,9 @@ const drawerContentEl = document.getElementById('drawer-content');
 const toastEl = document.getElementById('toast');
 
 const statGoldEl = document.getElementById('stat-gold');
+const statWoodEl = document.getElementById('stat-wood');
+const statStoneEl = document.getElementById('stat-stone');
+const statMoodImg = document.getElementById('stat-mood-img');
 const statLevelEl = document.getElementById('stat-level');
 const statSeasonEl = document.getElementById('stat-season');
 const statPrestigeEl = document.getElementById('stat-prestige');
@@ -112,10 +115,23 @@ function updateHud() {
   if (!game) return;
   const s = game.state;
   statGoldEl.textContent = Math.floor(s.gold).toLocaleString('pt-BR');
+  if (statWoodEl) statWoodEl.textContent = Math.floor(s.wood || 0).toLocaleString('pt-BR');
+  if (statStoneEl) statStoneEl.textContent = Math.floor(s.stone || 0).toLocaleString('pt-BR');
   statLevelEl.textContent = s.level;
   const season = game.getSeason();
   statSeasonEl.textContent = season.icon;
   statSeasonEl.title = `${season.name}: ${season.desc}`;
+  if (statMoodImg) {
+    const damagedCount = Object.keys(game.damagedStructures || {}).length;
+    const moodFile = game.hasActiveRaiders()
+      ? 'happiness_04.png'
+      : damagedCount >= 2
+        ? 'happiness_03.png'
+        : damagedCount === 1
+          ? 'happiness_02.png'
+          : 'happiness_01.png';
+    if (!statMoodImg.src.endsWith(moodFile)) statMoodImg.src = getUiIconPath(moodFile);
+  }
   if ((s.prestigeCount || 0) > 0) {
     statPrestigeEl.textContent = `⭐T${s.prestigeCount + 1}`;
     statPrestigeEl.title = `Temporada ${s.prestigeCount + 1} • ${s.prestigeStars}⭐ (+${Math.round((game.getPrestigeGoldMultiplier() - 1) * 100)}% ouro, +${Math.round((game.getPrestigeGrowthMultiplier() - 1) * 100)}% crescimento)`;
@@ -228,20 +244,25 @@ function renderDrawer() {
       workerSpeed: getUiIconPath('stopwatch.png'),
       autoCollect: getUiIconPath('hand_open_01.png'),
       guard: getUiIconPath('sword.png'),
+      lumberjack: getUiIconPath('axe.png'),
+      miner: getUiIconPath('pickaxe.png'),
       windmill: getUiIconPath('hammer.png'),
       cottage: getUiIconPath('hammer.png'),
-      pond: getUiIconPath('rod.png'),
-      keeperChicken: getUiIconPath('playercount.png'),
-      keeperCow: getUiIconPath('playercount.png'),
-      keeperSheep: getUiIconPath('playercount.png'),
-      keeperPig: getUiIconPath('playercount.png')
+      pond: getUiIconPath('rod.png')
     };
 
     const pCount = s.prestigeCount || 0;
     for (const def of UPGRADE_DEFS) {
+      if (def.id.startsWith('keeper')) continue; // 2D mobile pens only
       const lvl = s.upgrades[def.id] || 0;
       const maxed = lvl >= def.max;
       const cost = getUpgradeCost(def, lvl, pCount);
+      const mat = game.getUpgradeMaterialCost(def, lvl);
+      const matParts = [];
+      if (mat.wood > 0) matParts.push(`${mat.wood}🪵`);
+      if (mat.stone > 0) matParts.push(`${mat.stone}🪨`);
+      const matNote = !maxed && matParts.length ? ` • Requer ${matParts.join(' ')}` : '';
+      const canAfford = s.gold >= cost && (s.wood || 0) >= mat.wood && (s.stone || 0) >= mat.stone;
 
       const card = document.createElement('div');
       card.className = 'card';
@@ -249,14 +270,18 @@ function renderDrawer() {
         <img class="card-icon" src="${iconMap[def.id]}" alt="" />
         <div class="card-info">
           <div class="card-title">${def.name} (${lvl}/${def.max})</div>
-          <div class="card-sub">${def.desc}</div>
+          <div class="card-sub">${def.desc}${matNote}</div>
         </div>
       `;
 
       const btn = document.createElement('button');
       btn.className = 'buy-btn';
-      btn.textContent = maxed ? 'Máx' : `${cost}g`;
-      btn.disabled = maxed || s.gold < cost;
+      if (maxed) {
+        btn.innerHTML = `<img class="px-icon sm" src="${getUiIconPath('confirm.png')}" alt="Máx" />`;
+      } else {
+        btn.textContent = `${cost}g`;
+      }
+      btn.disabled = maxed || !canAfford;
       btn.addEventListener('click', () => {
         if (game.buyUpgrade(def.id)) renderDrawer();
       });
@@ -333,6 +358,39 @@ function renderDrawer() {
       card.appendChild(btn);
       drawerContentEl.appendChild(card);
     }
+
+    // Armazém de Recursos (vender excedentes de Lenha & Pedra)
+    const woodPrice = game.getResourceSellPrice('wood');
+    const stonePrice = game.getResourceSellPrice('stone');
+    const resCard = document.createElement('div');
+    resCard.className = 'card full-span';
+    resCard.innerHTML = `
+      <img class="card-icon" src="${getUiIconPath('axe.png')}" alt="" />
+      <div class="card-info">
+        <div class="card-title">Armazém: 🪵 ${s.wood || 0} Lenha • 🪨 ${s.stone || 0} Pedra</div>
+        <div class="card-sub">Obras/reparos 2× ou venda excedentes (${woodPrice}g/🪵 • ${stonePrice}g/🪨)</div>
+      </div>
+    `;
+    const sellGroup = document.createElement('div');
+    sellGroup.className = 'btn-group';
+    const sellWoodBtn = document.createElement('button');
+    sellWoodBtn.className = 'buy-btn secondary';
+    sellWoodBtn.textContent = 'Vender 10🪵';
+    sellWoodBtn.disabled = (s.wood || 0) < 1;
+    sellWoodBtn.addEventListener('click', () => {
+      if (game.sellResource('wood', 10)) renderDrawer();
+    });
+    const sellStoneBtn = document.createElement('button');
+    sellStoneBtn.className = 'buy-btn secondary';
+    sellStoneBtn.textContent = 'Vender 10🪨';
+    sellStoneBtn.disabled = (s.stone || 0) < 1;
+    sellStoneBtn.addEventListener('click', () => {
+      if (game.sellResource('stone', 10)) renderDrawer();
+    });
+    sellGroup.appendChild(sellWoodBtn);
+    sellGroup.appendChild(sellStoneBtn);
+    resCard.appendChild(sellGroup);
+    drawerContentEl.appendChild(resCard);
     return;
   }
 

@@ -304,6 +304,22 @@ export class FarmGame {
     this.visitors = [];
     this.raidCooldown = 44;
 
+    // Resource stock, crate visuals, sabotage/repair & shooting stars
+    this.state.wood = this.state.wood || 0;
+    this.state.stone = this.state.stone || 0;
+    this.crateContents = [];
+    this.crateTosses = [];
+    this.crateBounce = 0;
+    this.damagedStructures = {};
+    this.shootingStars = [];
+    this.starCooldown = 8;
+
+    // Compact taskbar wood & stone nodes (left tree & right boulder)
+    this.woodNode = { hp: 100, state: 'ready', regenTimer: 0, regenDuration: 26, shake: 0 };
+    this.stoneNode = { hp: 100, state: 'ready', regenTimer: 0, regenDuration: 30, shake: 0 };
+    this.lumberjack = { anim: 'idle', animTime: 0, hitFxTimer: 0 };
+    this.miner = { anim: 'idle', animTime: 0, hitFxTimer: 0 };
+
     // Dedicated Farm Guard (when upgrades.guard > 0)
     this.guard = {
       x: 215,
@@ -699,12 +715,21 @@ export class FarmGame {
 
   generateQuest() {
     const lvl = this.state.level || 1;
-    const pool = ['harvest', 'drops', 'gold'];
+    const pool = ['harvest', 'drops', 'gold', 'wood', 'stone'];
     if (this.state.upgrades.pond) pool.push('fish');
     if (this.state.settings.goblinEnabled && this.state.difficulty !== 'zen') pool.push('scare');
 
     const type = pool[Math.floor(Math.random() * pool.length)];
     const rewardMult = (1 + (lvl - 1) * 0.35) * this.getDifficulty().rewardMult;
+
+    if (type === 'wood') {
+      const target = 6 + Math.min(20, lvl * 2);
+      return { type, title: `Colete ${target} Lenha`, progress: 0, target, rewardGold: Math.round(70 * rewardMult), rewardXp: Math.round(32 * rewardMult) };
+    }
+    if (type === 'stone') {
+      const target = 6 + Math.min(20, lvl * 2);
+      return { type, title: `Minere ${target} Pedra`, progress: 0, target, rewardGold: Math.round(80 * rewardMult), rewardXp: Math.round(36 * rewardMult) };
+    }
 
     if (type === 'harvest') {
       const target = 6 + Math.min(18, lvl * 2);
@@ -987,14 +1012,45 @@ export class FarmGame {
     return true;
   }
 
+  getUpgradeMaterialCost(def, curLevel) {
+    const scale = 1 + curLevel * 0.7;
+    return {
+      wood: def.woodCost ? Math.round(def.woodCost * scale) : 0,
+      stone: def.stoneCost ? Math.round(def.stoneCost * scale) : 0
+    };
+  }
+
+  getResourceSellPrice(kind) {
+    const base = kind === 'stone' ? 8 : 6;
+    return Math.max(1, Math.round(base * this.getValueMultiplier()));
+  }
+
+  sellResource(kind, amount = 10) {
+    const key = kind === 'stone' ? 'stone' : 'wood';
+    const have = this.state[key] || 0;
+    const qty = Math.min(have, amount);
+    if (qty <= 0) return false;
+    this.state[key] = have - qty;
+    const total = qty * this.getResourceSellPrice(key);
+    this.addGold(total, this.crateX, this.groundY - 40, false);
+    audio.playCoin();
+    this.notifyStateChange();
+    return true;
+  }
+
   buyUpgrade(upgradeId) {
     const def = UPGRADE_DEFS.find((u) => u.id === upgradeId);
     if (!def) return false;
     const cur = this.state.upgrades[upgradeId] || 0;
     if (cur >= def.max) return false;
     const cost = getUpgradeCost(def, cur, this.state.prestigeCount || 0);
+    const mat = this.getUpgradeMaterialCost(def, cur);
     if (this.state.gold < cost) return false;
+    if ((this.state.wood || 0) < mat.wood) return false;
+    if ((this.state.stone || 0) < mat.stone) return false;
     this.state.gold -= cost;
+    this.state.wood = (this.state.wood || 0) - mat.wood;
+    this.state.stone = (this.state.stone || 0) - mat.stone;
     this.state.upgrades[upgradeId] = cur + 1;
     audio.playUpgrade();
 
@@ -1008,6 +1064,10 @@ export class FarmGame {
       if (this.callbacks.onLayoutExpand) this.callbacks.onLayoutExpand();
     } else if (upgradeId === 'guard') {
       this.spawnParticles(this.guard.x, this.guard.y - 24, '#a8dadc', 14);
+    } else if (upgradeId === 'lumberjack') {
+      this.spawnParticles(this.getWoodNodeX(), this.groundY - 24, '#c68b59', 14);
+    } else if (upgradeId === 'miner') {
+      this.spawnParticles(this.getStoneNodeX(), this.groundY - 16, '#adb5bd', 14);
     }
     this.notifyStateChange();
     return true;
@@ -1091,11 +1151,14 @@ export class FarmGame {
     this.updateWeather(clampedDt);
     this.updatePlots(clampedDt);
     this.updateWorkers(clampedDt);
+    this.updateCrateTosses(clampedDt);
+    this.updateResourceGatherers(clampedDt);
     this.updateGuard(clampedDt);
     this.updateAnimals(clampedDt);
     this.updatePond(clampedDt);
     this.updateDrops(clampedDt);
     this.updateVisitors(clampedDt);
+    this.updateShootingStars(clampedDt);
     this.updateBirds(clampedDt);
     this.updateParticles(clampedDt);
     this.updateFloatingTexts(clampedDt);
@@ -1344,6 +1407,46 @@ export class FarmGame {
         continue;
       }
 
+      // Repair sabotaged structures after raiders are dispersed!
+      const activeRaiders = this.hasActiveRaiders();
+      if (!activeRaiders && w.state !== 'carry_to_crate') {
+        const repairTarget = this.pickDamagedStructureForWorker(w);
+        if (repairTarget) {
+          this.releasePlotClaim(w);
+          repairTarget.claimedBy = w.id;
+          const dx = (repairTarget.x + 22) - w.x;
+          if (Math.abs(dx) > 6) {
+            w.facingLeft = dx < 0;
+            w.anim = 'run';
+            w.x += Math.sign(dx) * speed * 1.15 * dt;
+            repairTarget.repairing = false;
+          } else {
+            w.facingLeft = true;
+            w.anim = 'hammering';
+            w.expression = 'expr_working';
+            w.expressionTimer = 0.5;
+            repairTarget.repairing = true;
+            const hasMat = (this.state.wood || 0) >= 1 || (this.state.stone || 0) >= 1;
+            repairTarget.hp = Math.min(100, repairTarget.hp + dt * (hasMat ? 40 : 20));
+            if (Math.random() < dt * 7) {
+              this.spawnParticles(repairTarget.x, this.groundY - 22, '#ffd166', 1);
+            }
+            if (repairTarget.hp >= 100) {
+              if ((this.state.wood || 0) >= 1) this.state.wood -= 1;
+              else if ((this.state.stone || 0) >= 1) this.state.stone -= 1;
+              this.finishStructureRepair(repairTarget, hasMat);
+              w.state = 'idle';
+              w.anim = 'idle';
+            }
+          }
+          continue;
+        }
+      } else if (activeRaiders) {
+        for (const s of Object.values(this.damagedStructures)) {
+          if (s.claimedBy === w.id) { s.claimedBy = null; s.repairing = false; }
+        }
+      }
+
       if (w.state === 'idle') {
         const assignment = this.pickTaskForWorker(w);
         if (assignment) {
@@ -1479,7 +1582,16 @@ export class FarmGame {
           this.addGold(gold, this.crateX, this.groundY - 40, w.carryingGolden);
           this.addXp(crop.xp * (w.carryingGolden ? 2 : 1));
           this.recordQuestProgress('harvest', 1);
-          this.spawnParticles(this.crateX, this.groundY - 22, w.carryingGolden ? '#fff07c' : '#ffd966', 7);
+          this.crateTosses.push({
+            cropId: w.carryingCrop,
+            isGolden: w.carryingGolden,
+            sx: w.x,
+            sy: w.y - 44,
+            ex: this.crateX,
+            ey: this.groundY - 20,
+            t: 0,
+            dur: 0.34
+          });
           audio.playCoin();
           w.carryingCrop = null;
           w.carryingGolden = false;
@@ -1702,9 +1814,223 @@ export class FarmGame {
       anim: kind === 'goblin' ? 'run' : 'walk',
       animTime: 0,
       targetPlot,
+      targetStructure: this.pickSabotageTargetForRaider(isBoss),
       stealTimer: 0,
+      sabotageFxTimer: 0,
       hurtTimer: 0
     });
+    for (const w of this.workers) {
+      w.expression = 'expr_alerted';
+      w.expressionTimer = 1.8;
+    }
+  }
+
+  hasActiveRaiders() {
+    return this.visitors.some((v) => v.state !== 'flee');
+  }
+
+  getWoodNodeX() {
+    return this.mobileMode ? 36 : 108;
+  }
+
+  getStoneNodeX() {
+    const stripRight = this.state.upgrades.pond
+      ? this.getPondX() + 48
+      : Math.min(this.width - 14, this.plotStartX + this.plots.length * PLOT_SPACING + 28);
+    return Math.min(this.width - 28, stripRight + 22);
+  }
+
+  getSabotageTargets() {
+    const list = [
+      { id: 'crate', name: 'Caixa da Fazenda', x: this.crateX, h: 42 }
+    ];
+    if (this.state.upgrades.cottage) {
+      list.push({ id: 'cottage', name: 'Casinha', x: this.cottageX + (this.state.upgrades.windmill ? 28 : 8), h: 58 });
+    }
+    if (this.state.upgrades.windmill) {
+      list.push({ id: 'windmill', name: 'Moinho', x: this.windmillX - (this.state.upgrades.cottage ? 14 : 0), h: 66 });
+    }
+    return list;
+  }
+
+  pickSabotageTargetForRaider(isBoss) {
+    const list = this.getSabotageTargets();
+    if (!list.length) return null;
+    if (Math.random() < (isBoss ? 0.55 : 0.35)) {
+      return list[Math.floor(Math.random() * list.length)];
+    }
+    return null;
+  }
+
+  damageStructure(target, amount) {
+    let entry = this.damagedStructures[target.id];
+    if (!entry) {
+      entry = { ...target, hp: 100, broken: false, claimedBy: null, repairing: false };
+      this.damagedStructures[target.id] = entry;
+    }
+    entry.repairing = false;
+    entry.hp = Math.max(0, entry.hp - amount);
+    if (entry.hp <= 0 && !entry.broken) {
+      entry.broken = true;
+      this.spawnParticles(entry.x, this.groundY - 20, '#b07d4f', 12);
+      this.spawnFloatingText('💥 Quebrou!', entry.x, this.groundY - 46, '#ff7b7b');
+    }
+    return entry;
+  }
+
+  pickDamagedStructureForWorker(worker) {
+    const entries = Object.values(this.damagedStructures);
+    if (!entries.length) return null;
+    return entries.find((s) => s.claimedBy === worker.id) || entries.find((s) => s.claimedBy === null) || null;
+  }
+
+  finishStructureRepair(entry, turbo = false) {
+    delete this.damagedStructures[entry.id];
+    this.addXp(turbo ? 18 : 14);
+    this.spawnParticles(entry.x, this.groundY - 22, '#ffe066', 12);
+    this.spawnFloatingText(turbo ? '⚡ Reparado!' : '🔨 Reparado!', entry.x, this.groundY - 46, '#a7f3d0');
+    audio.playPlant();
+    this.notifyStateChange();
+  }
+
+  updateCrateTosses(dt) {
+    if (this.crateBounce > 0) this.crateBounce = Math.max(0, this.crateBounce - dt * 4.5);
+    for (let i = this.crateTosses.length - 1; i >= 0; i--) {
+      const t = this.crateTosses[i];
+      t.t += dt / t.dur;
+      if (t.t >= 1) {
+        this.crateContents.push({ cropId: t.cropId, isGolden: t.isGolden });
+        if (this.crateContents.length > 3) this.crateContents.shift();
+        this.crateBounce = 1;
+        this.spawnParticles(this.crateX, this.groundY - 22, t.isGolden ? '#fff07c' : '#ffd966', 6);
+        this.crateTosses.splice(i, 1);
+      }
+    }
+  }
+
+  harvestWoodNode(byPlayer = false) {
+    const lvl = this.state.upgrades.lumberjack || 0;
+    const yieldAmt = byPlayer ? 2 : 2 + Math.floor(lvl * 0.8);
+    this.woodNode.hp = 0;
+    this.woodNode.state = 'stump';
+    this.woodNode.regenTimer = this.woodNode.regenDuration;
+    this.state.wood = (this.state.wood || 0) + yieldAmt;
+    this.recordQuestProgress('wood', yieldAmt);
+    this.addXp(byPlayer ? 5 : 4);
+    const wx = this.getWoodNodeX();
+    this.spawnParticles(wx, this.groundY - 24, '#c68b59', 10);
+    this.spawnFloatingText(`+${yieldAmt} 🪵`, wx, this.groundY - 46, '#f4d3a1');
+    audio.playPlant();
+    this.notifyStateChange();
+  }
+
+  harvestStoneNode(byPlayer = false) {
+    const lvl = this.state.upgrades.miner || 0;
+    const yieldAmt = byPlayer ? 2 : 2 + Math.floor(lvl * 0.8);
+    this.stoneNode.hp = 0;
+    this.stoneNode.state = 'depleted';
+    this.stoneNode.regenTimer = this.stoneNode.regenDuration;
+    this.state.stone = (this.state.stone || 0) + yieldAmt;
+    this.recordQuestProgress('stone', yieldAmt);
+    this.addXp(byPlayer ? 6 : 5);
+    const sx = this.getStoneNodeX();
+    this.spawnParticles(sx, this.groundY - 14, '#adb5bd', 10);
+    this.spawnFloatingText(`+${yieldAmt} 🪨`, sx, this.groundY - 36, '#dbe4ec');
+    if (Math.random() < 0.25 + lvl * 0.06) {
+      const oreGold = Math.round((22 + this.state.level * 12) * this.getValueMultiplier());
+      this.addGold(oreGold, sx, this.groundY - 54, true);
+      audio.playGolden();
+    } else {
+      audio.playGoblinBonk();
+    }
+    this.notifyStateChange();
+  }
+
+  updateResourceGatherers(dt) {
+    // Regenerate wood tree & stone boulder
+    if (this.woodNode.shake > 0) this.woodNode.shake = Math.max(0, this.woodNode.shake - dt * 6);
+    if (this.woodNode.state !== 'ready') {
+      this.woodNode.regenTimer -= dt;
+      if (this.woodNode.regenTimer <= 0) {
+        this.woodNode.state = 'ready';
+        this.woodNode.hp = 100;
+      } else if (this.woodNode.regenTimer < this.woodNode.regenDuration * 0.5) {
+        this.woodNode.state = 'sapling';
+      }
+    }
+
+    if (this.stoneNode.shake > 0) this.stoneNode.shake = Math.max(0, this.stoneNode.shake - dt * 6);
+    if (this.stoneNode.state !== 'ready') {
+      this.stoneNode.regenTimer -= dt;
+      if (this.stoneNode.regenTimer <= 0) {
+        this.stoneNode.state = 'ready';
+        this.stoneNode.hp = 100;
+      }
+    }
+
+    const lumLvl = this.state.upgrades.lumberjack || 0;
+    if (lumLvl > 0) {
+      this.lumberjack.animTime += dt;
+      if (this.woodNode.state === 'ready') {
+        this.lumberjack.anim = 'axe';
+        this.woodNode.hp -= (22 + lumLvl * 11) * dt;
+        this.lumberjack.hitFxTimer -= dt;
+        if (this.lumberjack.hitFxTimer <= 0) {
+          this.lumberjack.hitFxTimer = 0.52;
+          this.woodNode.shake = 1;
+          this.spawnParticles(this.getWoodNodeX(), this.groundY - 20, '#c68b59', 3);
+        }
+        if (this.woodNode.hp <= 0) this.harvestWoodNode(false);
+      } else {
+        this.lumberjack.anim = 'idle';
+      }
+    }
+
+    const minLvl = this.state.upgrades.miner || 0;
+    if (minLvl > 0) {
+      this.miner.animTime += dt;
+      if (this.stoneNode.state === 'ready') {
+        this.miner.anim = 'mining';
+        this.stoneNode.hp -= (20 + minLvl * 11) * dt;
+        this.miner.hitFxTimer -= dt;
+        if (this.miner.hitFxTimer <= 0) {
+          this.miner.hitFxTimer = 0.52;
+          this.stoneNode.shake = 1;
+          this.spawnParticles(this.getStoneNodeX(), this.groundY - 12, '#ffe066', 2);
+        }
+        if (this.stoneNode.hp <= 0) this.harvestStoneNode(false);
+      } else {
+        this.miner.anim = 'idle';
+      }
+    }
+  }
+
+  updateShootingStars(dt) {
+    const night = this.getNightFactor();
+    if (night > 0.4) {
+      this.starCooldown -= dt;
+      if (this.starCooldown <= 0 && this.shootingStars.length < 1) {
+        this.starCooldown = 8 + Math.random() * 8;
+        const startX = Math.min(this.width - 40, this.getStoneNodeX() + 40);
+        this.shootingStars.push({
+          x: startX,
+          y: 16 + Math.random() * 44,
+          vx: -(120 + Math.random() * 45),
+          vy: 28 + Math.random() * 18,
+          life: 4.2,
+          trail: []
+        });
+      }
+    }
+    for (let i = this.shootingStars.length - 1; i >= 0; i--) {
+      const s = this.shootingStars[i];
+      s.life -= dt;
+      s.trail.push({ x: s.x, y: s.y });
+      if (s.trail.length > 12) s.trail.shift();
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      if (s.life <= 0 || s.x < -30 || s.y > this.groundY) this.shootingStars.splice(i, 1);
+    }
   }
 
   spawnBossRaid() {
@@ -1765,17 +2091,38 @@ export class FarmGame {
       v.animTime += dt;
 
       if (v.state === 'enter') {
-        const dx = v.targetPlot.x + 14 - v.x;
+        const goalX = v.targetStructure ? v.targetStructure.x + 18 : v.targetPlot.x + 14;
+        const dx = goalX - v.x;
         v.facingLeft = dx < 0;
         const baseSpeed = v.kind === 'skeleton' ? 58 : 88;
         const moveSpeed = v.isBoss ? baseSpeed * 0.72 : baseSpeed;
         if (Math.abs(dx) > 6) {
           v.anim = v.kind === 'goblin' ? 'run' : 'walk';
           v.x += Math.sign(dx) * moveSpeed * dt;
+        } else if (v.targetStructure) {
+          v.state = 'sabotaging';
+          v.facingLeft = true;
+          v.anim = v.kind === 'goblin' ? 'axe' : 'attack';
+          v.sabotageFxTimer = 0;
         } else {
           v.state = 'stealing';
           v.anim = v.kind === 'goblin' ? 'doing' : 'attack';
           v.stealTimer = 0;
+        }
+      } else if (v.state === 'sabotaging') {
+        const st = v.targetStructure;
+        if (!st) { v.state = 'flee'; continue; }
+        v.facingLeft = st.x < v.x;
+        v.anim = v.kind === 'goblin' ? 'axe' : 'attack';
+        const entry = this.damageStructure(st, (v.isBoss ? 24 : 15) * dt);
+        v.sabotageFxTimer = (v.sabotageFxTimer || 0) - dt;
+        if (v.sabotageFxTimer <= 0) {
+          v.sabotageFxTimer = 0.48;
+          this.spawnParticles(st.x, this.groundY - 20, '#c68b59', 3);
+        }
+        if (entry.hp <= 0) {
+          v.state = 'flee';
+          v.anim = v.kind === 'goblin' ? 'run' : 'walk';
         }
       } else if (v.state === 'stealing') {
         v.stealTimer += dt;
@@ -1795,6 +2142,9 @@ export class FarmGame {
           if (v.hp <= 0) {
             v.state = 'flee';
             v.anim = v.kind === 'goblin' ? 'run' : 'walk';
+          } else if (v.targetStructure) {
+            v.state = 'sabotaging';
+            v.anim = v.kind === 'goblin' ? 'axe' : 'attack';
           } else {
             v.state = 'stealing';
             v.anim = v.kind === 'goblin' ? 'doing' : 'attack';
@@ -1885,9 +2235,17 @@ export class FarmGame {
   // --- Hit Testing & Interaction ---
   isPointInteractive(screenX, y) {
     const x = screenX + this.cameraX;
+    for (const s of this.shootingStars) {
+      if (Math.hypot(x - s.x, y - s.y) < 34) return true;
+    }
     for (const v of this.visitors) {
       const r = v.isBoss ? 36 : 28;
       if (Math.abs(x - v.x) < r && y >= v.y - (v.isBoss ? 64 : 48) && y <= v.y + 8) return true;
+    }
+    if (this.woodNode.state === 'ready' && Math.abs(x - this.getWoodNodeX()) < 28 && y >= this.groundY - 64 && y <= this.groundY + 8) return true;
+    if (this.stoneNode.state === 'ready' && Math.abs(x - this.getStoneNodeX()) < 26 && y >= this.groundY - 40 && y <= this.groundY + 8) return true;
+    for (const s of Object.values(this.damagedStructures)) {
+      if (Math.abs(x - s.x) < 36 && y >= this.groundY - 80 && y <= this.groundY + 8) return true;
     }
     for (const d of this.drops) {
       if (Math.abs(x - d.x) < 20 && Math.abs(y - (d.y - 8)) < 20) return true;
@@ -1919,6 +2277,30 @@ export class FarmGame {
 
   handleClick(screenX, y) {
     const x = screenX + this.cameraX;
+    // 0. Shooting stars at night!
+    for (let i = this.shootingStars.length - 1; i >= 0; i--) {
+      const s = this.shootingStars[i];
+      if (Math.hypot(x - s.x, y - s.y) < 34) {
+        this.shootingStars.splice(i, 1);
+        audio.playStarWish();
+        this.spawnParticles(s.x, s.y, '#fff3a1', 14);
+        if (Math.random() < 0.65) {
+          const bonus = Math.round((26 + this.state.level * 15) * this.getValueMultiplier());
+          this.addGold(bonus, s.x, s.y, true);
+          this.addXp(16);
+        } else {
+          for (const p of this.plots) {
+            if (p.state === 'growing') {
+              p.progress = Math.min(1, p.progress + 0.25);
+              if (p.progress >= 1) p.state = 'ready';
+            }
+          }
+          this.spawnFloatingText('🌠 +25% Safra!', s.x, s.y, '#7ce8ff');
+        }
+        return true;
+      }
+    }
+
     // 1. Raiders / Bosses first!
     for (const v of this.visitors) {
       if (v.state === 'flee') continue;
@@ -1927,6 +2309,38 @@ export class FarmGame {
         this.damageVisitor(v, this.getClickDamage(), true);
         return true;
       }
+    }
+
+    // 1.5 Tap damaged structure to help repair!
+    if (!this.hasActiveRaiders()) {
+      for (const s of Object.values(this.damagedStructures)) {
+        if (Math.abs(x - s.x) < 36 && y >= this.groundY - 80 && y <= this.groundY + 8) {
+          s.hp = Math.min(100, s.hp + 28);
+          this.spawnParticles(s.x, this.groundY - 24, '#ffd166', 8);
+          audio.playPlant();
+          if (s.hp >= 100) this.finishStructureRepair(s, false);
+          else this.spawnFloatingText('🔨 +28%', s.x, this.groundY - 50, '#a7f3d0');
+          return true;
+        }
+      }
+    }
+
+    // 1.6 Tap-to-chop wood tree & tap-to-mine stone boulder!
+    if (this.woodNode.state === 'ready' && Math.abs(x - this.getWoodNodeX()) < 28 && y >= this.groundY - 64 && y <= this.groundY + 8) {
+      this.woodNode.hp -= 38;
+      this.woodNode.shake = 1;
+      this.spawnParticles(this.getWoodNodeX(), this.groundY - 22, '#c68b59', 6);
+      audio.playGoblinBonk();
+      if (this.woodNode.hp <= 0) this.harvestWoodNode(true);
+      return true;
+    }
+    if (this.stoneNode.state === 'ready' && Math.abs(x - this.getStoneNodeX()) < 26 && y >= this.groundY - 40 && y <= this.groundY + 8) {
+      this.stoneNode.hp -= 38;
+      this.stoneNode.shake = 1;
+      this.spawnParticles(this.getStoneNodeX(), this.groundY - 14, '#ffe066', 6);
+      audio.playGoblinBonk();
+      if (this.stoneNode.hp <= 0) this.harvestStoneNode(true);
+      return true;
     }
 
     // 2. Drops
@@ -2050,6 +2464,7 @@ export class FarmGame {
     }
 
     this.drawScenery(ctx);
+    this.drawResourceNodesAndGatherers(ctx);
     this.drawPlots(ctx);
     this.drawPond(ctx);
     this.drawCrate(ctx);
@@ -2057,8 +2472,11 @@ export class FarmGame {
     this.drawWorkers(ctx);
     this.drawGuard(ctx);
     this.drawVisitors(ctx);
+    this.drawDamagedStructuresOverlay(ctx);
+    this.drawCrateTosses(ctx);
     this.drawDrops(ctx);
     this.drawBirds(ctx);
+    this.drawShootingStars(ctx);
     this.drawWeatherVfx(ctx);
     this.drawParticles(ctx);
     this.drawFloatingTexts(ctx);
@@ -2202,12 +2620,9 @@ export class FarmGame {
     ctx.fill();
 
     const tree1 = assets.get('tree_01');
-    const tree2 = assets.get('tree_02');
     const treeFrame = this.time * (this.isRaining ? 3.8 : 2.2);
-    const leftTreeX = this.mobileMode ? 36 : 108;
     const midTreeX = this.mobileMode ? 96 : 160;
     const redShroomX = this.mobileMode ? 48 : 118;
-    drawStripFrame(ctx, tree2, treeFrame, 4, leftTreeX, gy + 2, 1.85, false);
     if (!this.state.upgrades.cottage) {
       drawStripFrame(ctx, tree1, treeFrame + 1.5, 4, midTreeX, gy + 2, 1.8, false);
     }
@@ -2271,7 +2686,8 @@ export class FarmGame {
       ctx.closePath();
       ctx.fill();
 
-      drawStripFrame(ctx, assets.get('windmill'), this.time * (this.isRaining ? 9 : 6), 9, mx, gy - 12, 0.88, false);
+      const windmillBroken = Boolean(this.damagedStructures.windmill && this.damagedStructures.windmill.broken);
+      drawStripFrame(ctx, assets.get('windmill'), windmillBroken ? 0 : this.time * (this.isRaining ? 9 : 6), 9, mx, gy - 12, 0.88, false);
     }
 
     const fireX = this.mobileMode ? 104 : 168;
@@ -2344,16 +2760,138 @@ export class FarmGame {
   drawCrate(ctx) {
     const base = assets.get('crate_base');
     const top = assets.get('crate_top');
-    const scale = 2.05;
+    const bounce = Math.sin(this.crateBounce * Math.PI);
+    const sx = 2.05 * (1 + bounce * 0.1);
+    const sy = 2.05 * (1 - bounce * 0.08);
     if (base) {
-      const w = base.width * scale;
-      const h = base.height * scale;
+      const w = Math.round(base.width * sx);
+      const h = Math.round(base.height * sy);
       ctx.drawImage(base, Math.round(this.crateX - w / 2), Math.round(this.groundY - h + 4), w, h);
     }
+    const slots = [{ ox: -6, oy: -18 }, { ox: 6, oy: -18 }, { ox: 0, oy: -15 }];
+    for (let i = 0; i < this.crateContents.length; i++) {
+      const item = this.crateContents[i];
+      const icon = assets.get(`crop_${item.cropId}_5`);
+      if (!icon) continue;
+      const slot = slots[i % slots.length];
+      const s = 1.35;
+      ctx.drawImage(icon, Math.round(this.crateX + slot.ox - (icon.width * s) / 2), Math.round(this.groundY + slot.oy - (icon.height * s) / 2 + bounce * 2), Math.round(icon.width * s), Math.round(icon.height * s));
+    }
     if (top) {
-      const w = top.width * scale;
-      const h = top.height * scale;
+      const w = Math.round(top.width * sx);
+      const h = Math.round(top.height * sy);
       ctx.drawImage(top, Math.round(this.crateX - w / 2), Math.round(this.groundY - h - 9), w, h);
+    }
+  }
+
+  drawResourceNodesAndGatherers(ctx) {
+    const gy = this.groundY;
+    const ts = assets.get('tileset');
+    const treeFrame = this.time * (this.isRaining ? 3.8 : 2.2);
+
+    // 1. Left choppable tree + Lumberjack
+    const wx = this.getWoodNodeX();
+    const wsx = this.woodNode.shake > 0 ? Math.sin(this.time * 48) * 3 * this.woodNode.shake : 0;
+    if (this.woodNode.state === 'ready') {
+      drawStripFrame(ctx, assets.get('tree_02'), treeFrame, 4, wx + wsx, gy + 2, 1.85, false);
+      if (this.woodNode.hp < 100) {
+        const bi = Math.min(6, Math.max(0, Math.round((this.woodNode.hp / 100) * 6)));
+        const bar = assets.get(`greenbar_${bi}`);
+        if (bar) ctx.drawImage(bar, Math.round(wx - bar.width), Math.round(gy + 4), bar.width * 2, bar.height * 2);
+      }
+    } else if (ts) {
+      const col = this.woodNode.state === 'sapling' ? 51 : 31;
+      const row = this.woodNode.state === 'sapling' ? 4 : 5;
+      ctx.drawImage(ts, col * 16, row * 16, 16, 16, Math.round(wx - 14), Math.round(gy - 22), 28, 28);
+    }
+
+    if ((this.state.upgrades.lumberjack || 0) > 0) {
+      const l = this.lumberjack;
+      const cfg = HUMAN_ANIMS[l.anim] || HUMAN_ANIMS.idle;
+      const frame = l.animTime * cfg.fps;
+      const lx = wx + 22;
+      const ly = gy + 32;
+      drawStripFrame(ctx, assets.get(`human_base_${l.anim}`), frame, cfg.frames, lx, ly, 1.85, true);
+      drawStripFrame(ctx, assets.get(`human_mophair_${l.anim}`), frame, cfg.frames, lx, ly, 1.85, true);
+      drawStripFrame(ctx, assets.get(`human_tools_${l.anim}`), frame, cfg.frames, lx, ly, 1.85, true);
+      const expr = assets.get(l.anim === 'axe' ? 'expr_stress' : 'expr_confused');
+      if (expr) ctx.drawImage(expr, Math.round(lx - expr.width), Math.round(gy - 52), expr.width * 2, expr.height * 2);
+    }
+
+    // 2. Right mineable rock boulder + Miner
+    const sx = this.getStoneNodeX();
+    const ssx = this.stoneNode.shake > 0 ? Math.sin(this.time * 48) * 2.5 * this.stoneNode.shake : 0;
+    if (ts) {
+      const col = this.stoneNode.state !== 'ready' ? 34 : (this.stoneNode.hp > 66 ? 31 : (this.stoneNode.hp > 33 ? 32 : 33));
+      ctx.drawImage(ts, col * 16, 4 * 16, 16, 16, Math.round(sx - 16 + ssx), Math.round(gy - 24), 32, 32);
+      if (this.stoneNode.state === 'ready') {
+        const glint = assets.get('glint');
+        if (glint) drawStripFrame(ctx, glint, this.time * 5, 6, sx + 4, gy - 14, 1.6, false);
+        if (this.stoneNode.hp < 100) {
+          const bi = Math.min(6, Math.max(0, Math.round((this.stoneNode.hp / 100) * 6)));
+          const bar = assets.get(`greenbar_${bi}`);
+          if (bar) ctx.drawImage(bar, Math.round(sx - bar.width), Math.round(gy + 4), bar.width * 2, bar.height * 2);
+        }
+      }
+    }
+
+    if ((this.state.upgrades.miner || 0) > 0) {
+      const m = this.miner;
+      const cfg = HUMAN_ANIMS[m.anim] || HUMAN_ANIMS.idle;
+      const frame = m.animTime * cfg.fps;
+      const mx = sx - 22;
+      const my = gy + 32;
+      drawStripFrame(ctx, assets.get(`human_base_${m.anim}`), frame, cfg.frames, mx, my, 1.85, false);
+      drawStripFrame(ctx, assets.get(`human_bowlhair_${m.anim}`), frame, cfg.frames, mx, my, 1.85, false);
+      drawStripFrame(ctx, assets.get(`human_tools_${m.anim}`), frame, cfg.frames, mx, my, 1.85, false);
+      const expr = assets.get(m.anim === 'mining' ? 'expr_stress' : 'expr_confused');
+      if (expr) ctx.drawImage(expr, Math.round(mx - expr.width), Math.round(gy - 52), expr.width * 2, expr.height * 2);
+    }
+  }
+
+  drawDamagedStructuresOverlay(ctx) {
+    const entries = Object.values(this.damagedStructures);
+    if (!entries.length) return;
+    const disc = assets.get('ui_itemdisc');
+    const hammer = assets.get('icon_hammer');
+    const smoke = assets.get('smoke');
+    for (const s of entries) {
+      const ratio = Math.max(0, Math.min(1, s.hp / 100));
+      const topY = Math.round(this.groundY - s.h);
+      if (smoke && s.hp < 75) drawStripFrame(ctx, smoke, this.time * 10, 30, s.x, topY + 12, 1.35, false);
+      const bi = Math.min(6, Math.max(0, Math.round(ratio * 6)));
+      const bar = assets.get(s.repairing ? `greenbar_${bi}` : `redbar_${bi}`);
+      if (bar) ctx.drawImage(bar, Math.round(s.x - bar.width), Math.round(topY - 8), bar.width * 2, bar.height * 2);
+      const bob = Math.sin(this.time * 5 + s.x) * 2.5;
+      const by = Math.round(topY - 24 + bob);
+      if (disc) ctx.drawImage(disc, Math.round(s.x - disc.width * 0.75), Math.round(by - disc.height * 0.75), Math.round(disc.width * 1.5), Math.round(disc.height * 1.5));
+      if (hammer) ctx.drawImage(hammer, Math.round(s.x - hammer.width * 0.75), Math.round(by - hammer.height * 0.75), Math.round(hammer.width * 1.5), Math.round(hammer.height * 1.5));
+    }
+  }
+
+  drawCrateTosses(ctx) {
+    for (const t of this.crateTosses) {
+      const icon = assets.get(`crop_${t.cropId}_5`);
+      if (!icon) continue;
+      const p = Math.min(1, t.t);
+      const px = t.sx + (t.ex - t.sx) * p;
+      const py = t.sy + (t.ey - t.sy) * p - Math.sin(p * Math.PI) * 24;
+      const s = 1.45;
+      ctx.drawImage(icon, Math.round(px - (icon.width * s) / 2), Math.round(py - (icon.height * s) / 2), Math.round(icon.width * s), Math.round(icon.height * s));
+    }
+  }
+
+  drawShootingStars(ctx) {
+    for (const s of this.shootingStars) {
+      for (let i = 1; i < s.trail.length; i++) {
+        const p0 = s.trail[i - 1];
+        const p1 = s.trail[i];
+        ctx.strokeStyle = `rgba(255, 244, 175, ${(i / s.trail.length) * 0.85})`;
+        ctx.lineWidth = (i / s.trail.length) * 4;
+        ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+      }
+      ctx.fillStyle = '#fff9d6';
+      ctx.fillRect(Math.round(s.x - 3), Math.round(s.y - 3), 6, 6);
     }
   }
 
@@ -2437,14 +2975,18 @@ export class FarmGame {
       if (w.carryingCrop) {
         const icon = assets.get(`crop_${w.carryingCrop}_5`);
         if (icon) {
-          const s = 1.75;
-          ctx.drawImage(
-            icon,
-            Math.round(w.x - (icon.width * s) / 2),
-            Math.round(w.y - 46 + Math.sin(this.time * 10) * 1.5),
-            Math.round(icon.width * s),
-            Math.round(icon.height * s)
-          );
+          const s = 1.1;
+          const iw = Math.round(icon.width * s);
+          const ih = Math.round(icon.height * s);
+          const crateCenterY = w.y - 43;
+          const bob = Math.sin(w.animTime * cfg.fps * 0.8) * 1.1;
+          if (w.carryingGolden) {
+            ctx.fillStyle = 'rgba(255, 232, 102, 0.45)';
+            ctx.beginPath(); ctx.arc(w.x, crateCenterY + bob, 10, 0, Math.PI * 2); ctx.fill();
+          }
+          for (const b of [{ ox: -4, oy: -1.5 }, { ox: 4, oy: -1.5 }, { ox: 0, oy: 1.5 }]) {
+            ctx.drawImage(icon, Math.round(w.x + b.ox - iw / 2), Math.round(crateCenterY + b.oy - ih / 2 + bob), iw, ih);
+          }
         }
       }
 
@@ -2474,6 +3016,10 @@ export class FarmGame {
     drawStripFrame(ctx, assets.get(`human_base_${g.anim}`), frame, cfg.frames, g.x, drawY, scale, g.facingLeft);
     drawStripFrame(ctx, assets.get(`human_spikeyhair_${g.anim}`), frame, cfg.frames, g.x, drawY, scale, g.facingLeft);
     drawStripFrame(ctx, assets.get(`human_tools_${g.anim}`), frame, cfg.frames, g.x, drawY, scale, g.facingLeft);
+    if (g.anim === 'attack' || g.anim === 'run') {
+      const atk = assets.get('expr_attack');
+      if (atk) ctx.drawImage(atk, Math.round(g.x - atk.width), Math.round(g.y - 52), atk.width * 2, atk.height * 2);
+    }
   }
 
   drawAnimals(ctx) {

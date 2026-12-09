@@ -427,3 +427,30 @@ html, body {
   pointer-events: none;
   z-index: 30;
 }
+
+.px-icon {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.px-icon.sm {
+  width: 13px;
+  height: 13px;
+}
+
+.res-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #5c381c;
+  background: rgba(255, 250, 236, 0.85);
+  border: 1px solid #c5a474;
+  border-radius: 999px;
+  padding: 1px 6px;
+}
