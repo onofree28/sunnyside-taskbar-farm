@@ -1,0 +1,2007 @@
+import {
+  assets,
+  ANIMAL_TYPES,
+  CROPS_DATA,
+  GOBLIN_ANIMS,
+  HAIR_STYLES,
+  HUMAN_ANIMS,
+  SKELETON_ANIMS,
+  drawStripFrame
+} from './assets.js';
+import { audio } from './audio.js';
+import {
+  DIFFICULTIES,
+  SEASONS,
+  UPGRADE_DEFS,
+  getAnimalCost,
+  getCropById,
+  getHelperCost,
+  getPlotCost,
+  getUpgradeCost
+} from './game.js';
+
+export {
+  DIFFICULTIES,
+  SEASONS,
+  UPGRADE_DEFS,
+  getAnimalCost,
+  getCropById,
+  getHelperCost,
+  getPlotCost,
+  getUpgradeCost
+};
+
+const WORLD_W = 1120;
+const WORLD_H = 820;
+const MAX_PLOTS = 16; // 4x4 grid!
+const BASE_MAX_HELPERS = 6;
+
+// Fixed map landmarks (2D top-down layout)
+const ZONES = {
+  cottage: { x: 250, y: 215 },
+  windmill: { x: 145, y: 210 },
+  campfire: { x: 355, y: 255 },
+  crate: { x: 430, y: 245 },
+  fieldOrigin: { x: 380, y: 370, cols: 4, spacingX: 68, spacingY: 58 },
+  pasture: { x: 130, y: 455, w: 200, h: 205 },
+  pond: { x: 845, y: 420, rx: 118, ry: 86 },
+  pier: { x: 725, y: 422 }
+};
+
+// Decorative trees around the border of the valley
+const BORDER_TREES = [
+  { x: 65, y: 120, type: 'tree_02', scale: 2.3 },
+  { x: 135, y: 95, type: 'tree_01', scale: 2.2 },
+  { x: 245, y: 88, type: 'tree_02', scale: 2.1 },
+  { x: 475, y: 105, type: 'tree_01', scale: 2.3 },
+  { x: 615, y: 95, type: 'tree_02', scale: 2.2 },
+  { x: 760, y: 115, type: 'tree_01', scale: 2.1 },
+  { x: 935, y: 130, type: 'tree_02', scale: 2.3 },
+  { x: 1035, y: 210, type: 'tree_01', scale: 2.2 },
+  { x: 60, y: 310, type: 'tree_01', scale: 2.2 },
+  { x: 58, y: 520, type: 'tree_02', scale: 2.2 },
+  { x: 78, y: 695, type: 'tree_01', scale: 2.3 },
+  { x: 240, y: 745, type: 'tree_02', scale: 2.1 },
+  { x: 530, y: 740, type: 'tree_01', scale: 2.2 },
+  { x: 740, y: 735, type: 'tree_02', scale: 2.2 },
+  { x: 965, y: 690, type: 'tree_01', scale: 2.3 },
+  { x: 1045, y: 560, type: 'tree_02', scale: 2.1 }
+];
+
+const DECOR_MUSHROOMS = [
+  { x: 105, y: 260, key: 'mushroom_red' },
+  { x: 540, y: 155, key: 'mushroom_blue' },
+  { x: 112, y: 670, key: 'mushroom_red' },
+  { x: 695, y: 610, key: 'mushroom_blue' },
+  { x: 945, y: 260, key: 'mushroom_red' },
+  { x: 860, y: 610, key: 'mushroom_blue' }
+];
+
+const GRASS_TUFTS = Array.from({ length: 48 }, (_, i) => ({
+  x: 70 + ((i * 193) % (WORLD_W - 140)),
+  y: 110 + ((i * 137) % (WORLD_H - 190)),
+  variant: i % 3
+}));
+
+export class MobileFarmGame {
+  constructor(canvas, state, callbacks = {}) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.state = state;
+    this.callbacks = callbacks;
+
+    this.viewW = window.innerWidth;
+    this.viewH = window.innerHeight;
+    this.zoom = 1.05;
+    this.camX = 0;
+    this.camY = 0;
+
+    this.time = 0;
+    this.plots = [];
+    this.workers = [];
+    this.animals = [];
+    this.drops = [];
+    this.particles = [];
+    this.floatingTexts = [];
+    this.birds = [];
+    this.fireflies = [];
+    this.raindrops = [];
+    this.snowflakes = [];
+    this.visitors = [];
+
+    this.raidCooldown = 42;
+    this.dayTime = 45;
+    this.seasonTimer = 210;
+    this.isRaining = false;
+    this.rainTimer = 95 + Math.random() * 60;
+    this.cottageBuildTimer = 0;
+
+    this.market = { hotCropId: null, coldCropId: null, timer: 130 };
+    this.pomodoro = { active: false, remainingSec: 0, totalSec: 0 };
+
+    // Dedicated Guard patrolling trails in 2D
+    this.guard = {
+      x: 520,
+      y: 315,
+      facingLeft: false,
+      anim: 'idle',
+      animTime: 0,
+      targetX: null,
+      targetY: null,
+      waitTimer: 1.2,
+      attackCooldown: 0
+    };
+
+    // Pond & Fisher + 2 Ducks swimming in 2D
+    this.fisher = {
+      state: 'casting',
+      anim: 'casting',
+      animTime: 0,
+      timer: 1.4,
+      biteBonusWindow: false
+    };
+    this.ducks = [
+      { x: ZONES.pond.x + 15, y: ZONES.pond.y - 10, tx: ZONES.pond.x + 50, ty: ZONES.pond.y + 15, facingLeft: false, animTime: 0 },
+      { x: ZONES.pond.x - 25, y: ZONES.pond.y + 24, tx: ZONES.pond.x + 30, ty: ZONES.pond.y - 20, facingLeft: true, animTime: 2 }
+    ];
+
+    this.rollMarket();
+    this.ensureQuest();
+    this.resize();
+    this.syncEntitiesFromState();
+    this.centerCamera();
+  }
+
+  resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.viewW = window.innerWidth;
+    this.viewH = window.innerHeight;
+    this.canvas.width = Math.floor(this.viewW * dpr);
+    this.canvas.height = Math.floor(this.viewH * dpr);
+    this.canvas.style.width = `${this.viewW}px`;
+    this.canvas.style.height = `${this.viewH}px`;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.ctx.imageSmoothingEnabled = false;
+    this.clampCamera();
+  }
+
+  centerCamera() {
+    // Center around the heart of the farm (field + house + pasture)
+    const focusX = 470;
+    const focusY = 415;
+    this.camX = focusX - this.viewW / (2 * this.zoom);
+    this.camY = focusY - this.viewH / (2 * this.zoom);
+    this.clampCamera();
+  }
+
+  clampCamera() {
+    const visibleW = this.viewW / this.zoom;
+    const visibleH = this.viewH / this.zoom;
+    if (visibleW >= WORLD_W) {
+      this.camX = (WORLD_W - visibleW) / 2;
+    } else {
+      this.camX = Math.max(0, Math.min(WORLD_W - visibleW, this.camX));
+    }
+    if (visibleH >= WORLD_H) {
+      this.camY = (WORLD_H - visibleH) / 2;
+    } else {
+      this.camY = Math.max(0, Math.min(WORLD_H - visibleH, this.camY));
+    }
+  }
+
+  panCamera(dxScreen, dyScreen) {
+    this.camX += dxScreen / this.zoom;
+    this.camY += dyScreen / this.zoom;
+    this.clampCamera();
+  }
+
+  setZoom(nextZoom, pivotScreenX = this.viewW / 2, pivotScreenY = this.viewH / 2) {
+    const clamped = Math.max(0.7, Math.min(1.65, nextZoom));
+    const worldBeforeX = this.camX + pivotScreenX / this.zoom;
+    const worldBeforeY = this.camY + pivotScreenY / this.zoom;
+    this.zoom = clamped;
+    this.camX = worldBeforeX - pivotScreenX / this.zoom;
+    this.camY = worldBeforeY - pivotScreenY / this.zoom;
+    this.clampCamera();
+  }
+
+  screenToWorld(sx, sy) {
+    return {
+      x: this.camX + sx / this.zoom,
+      y: this.camY + sy / this.zoom
+    };
+  }
+
+  vibrate(pattern) {
+    if (navigator.vibrate) {
+      try {
+        navigator.vibrate(pattern);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  // --- Shared Progression Helpers ---
+  getDifficulty() {
+    return DIFFICULTIES[this.state.difficulty] || DIFFICULTIES.normal;
+  }
+
+  getSeason() {
+    const idx = ((this.state.seasonIndex || 0) % SEASONS.length + SEASONS.length) % SEASONS.length;
+    return SEASONS[idx];
+  }
+
+  getMaxPlotsForWidth() {
+    return MAX_PLOTS;
+  }
+
+  getMaxHelpers() {
+    return BASE_MAX_HELPERS + (this.state.upgrades.cottage ? 2 : 0);
+  }
+
+  getClickDamage() {
+    return 2 + Math.floor((this.state.level - 1) / 2) + (this.state.upgrades.guard || 0) + (this.state.prestigeCount || 0);
+  }
+
+  getPrestigeStarsPreview() {
+    const earned = this.state.totalGoldEarned || 0;
+    const lvl = this.state.level || 1;
+    if (lvl < 8 && earned < 4500) return 0;
+    const raw = Math.floor(Math.sqrt(earned / 2200) + Math.max(0, lvl - 5) * 0.45);
+    return Math.max(1, raw);
+  }
+
+  canPrestige() {
+    return this.getPrestigeStarsPreview() > 0;
+  }
+
+  getPrestigeGoldMultiplier() {
+    return 1 + (this.state.prestigeStars || 0) * 0.35;
+  }
+
+  getPrestigeGrowthMultiplier() {
+    return 1 + (this.state.prestigeStars || 0) * 0.15;
+  }
+
+  getGrowthMultiplier() {
+    const base = 1 + (this.state.upgrades.growthSpeed || 0) * 0.18;
+    const mill = this.state.upgrades.windmill ? 1.25 : 1;
+    const rain = this.isRaining ? 1.4 : 1;
+    const focus = this.pomodoro.active ? 2.0 : 1;
+    const season = this.getSeason().growthMult;
+    return base * mill * rain * focus * season * this.getPrestigeGrowthMultiplier();
+  }
+
+  getValueMultiplier() {
+    const base = 1 + (this.state.upgrades.harvestValue || 0) * 0.25;
+    const mill = this.state.upgrades.windmill ? 1.25 : 1;
+    const levelBonus = 1 + (this.state.level - 1) * 0.05;
+    const focus = this.pomodoro.active ? 2.0 : 1;
+    const diff = this.getDifficulty().rewardMult;
+    return base * mill * levelBonus * focus * diff * this.getPrestigeGoldMultiplier();
+  }
+
+  getWorkerSpeed() {
+    const focus = this.pomodoro.active ? 1.25 : 1;
+    return 78 * (1 + (this.state.upgrades.workerSpeed || 0) * 0.15) * focus;
+  }
+
+  getXpForNextLevel() {
+    return Math.round(45 * Math.pow(1.42, this.state.level - 1));
+  }
+
+  getNightFactor() {
+    if (!this.state.settings.weatherEnabled) return 0;
+    const phase = (this.dayTime % 360) / 360;
+    if (phase < 0.55) return 0;
+    if (phase < 0.68) return (phase - 0.55) / 0.13;
+    if (phase < 0.88) return 1;
+    return 1 - (phase - 0.88) / 0.12;
+  }
+
+  rollMarket() {
+    const pool = this.state.unlockedCrops.length >= 2
+      ? [...this.state.unlockedCrops]
+      : CROPS_DATA.slice(0, 4).map((c) => c.id);
+    const hotCropId = pool[Math.floor(Math.random() * pool.length)];
+    const rem = pool.filter((id) => id !== hotCropId);
+    const coldCropId = rem.length ? rem[Math.floor(Math.random() * rem.length)] : null;
+    this.market = { hotCropId, coldCropId, timer: 135 };
+  }
+
+  getCropMarketMultiplier(cropId) {
+    let mult = 1.0;
+    if (this.market.hotCropId === cropId) mult *= 1.5;
+    else if (this.market.coldCropId === cropId) mult *= 0.8;
+    const season = this.getSeason();
+    if (season.bonusCrops.includes(cropId)) mult *= season.bonusCropMult;
+    return mult;
+  }
+
+  getSeedPlantCost(cropId) {
+    const diff = this.getDifficulty();
+    if (diff.seedFeeRate <= 0) return 0;
+    const crop = getCropById(cropId);
+    if (crop.id === 'wheat') return 0;
+    return Math.max(1, Math.round(crop.value * diff.seedFeeRate));
+  }
+
+  pickNextCropId() {
+    let chosen = this.state.selectedCropId || 'wheat';
+    if (this.state.mixMode && this.state.unlockedCrops.length > 1) {
+      chosen = this.state.unlockedCrops[Math.floor(Math.random() * this.state.unlockedCrops.length)];
+    }
+    const fee = this.getSeedPlantCost(chosen);
+    if (fee > 0 && this.state.gold < fee) return 'wheat';
+    return chosen;
+  }
+
+  paySeedCost(cropId) {
+    const fee = this.getSeedPlantCost(cropId);
+    if (fee <= 0) return true;
+    if (this.state.gold >= fee) {
+      this.state.gold -= fee;
+      this.notifyStateChange();
+      return true;
+    }
+    return false;
+  }
+
+  rollGolden() {
+    const base = this.pomodoro.active ? 0.18 : 0.1;
+    const seasonBonus = this.getSeason().goldenBonus || 0;
+    const prestigeBonus = Math.min(0.25, (this.state.prestigeCount || 0) * 0.05);
+    return Math.random() < base + seasonBonus + prestigeBonus;
+  }
+
+  syncEntitiesFromState() {
+    const f = ZONES.fieldOrigin;
+    const targetPlots = Math.min(this.state.plotCount, MAX_PLOTS);
+    while (this.plots.length < targetPlots) {
+      const idx = this.plots.length;
+      const col = idx % f.cols;
+      const row = Math.floor(idx / f.cols);
+      this.plots.push({
+        id: idx,
+        x: f.x + col * f.spacingX,
+        y: f.y + row * f.spacingY,
+        state: idx < 3 ? 'growing' : 'empty',
+        cropId: 'wheat',
+        progress: idx < 3 ? 0.25 + idx * 0.22 : 0,
+        watered: idx < 3,
+        isGolden: false,
+        claimedBy: null
+      });
+    }
+
+    const targetHelpers = Math.min(this.state.helperCount, this.getMaxHelpers());
+    while (this.workers.length < targetHelpers) {
+      const idx = this.workers.length;
+      this.workers.push({
+        id: idx,
+        hair: HAIR_STYLES[idx % HAIR_STYLES.length],
+        x: ZONES.crate.x + 25 + (idx % 3) * 32,
+        y: ZONES.crate.y + 42 + Math.floor(idx / 3) * 26,
+        facingLeft: false,
+        state: 'idle',
+        anim: 'idle',
+        animTime: Math.random() * 5,
+        targetPlot: null,
+        taskType: null,
+        actionTimer: 0,
+        carryingCrop: null,
+        carryingGolden: false,
+        wanderX: null,
+        wanderY: null,
+        idleTimer: 0.4 + Math.random() * 1.2,
+        expression: null,
+        expressionTimer: 0
+      });
+    }
+
+    const p = ZONES.pasture;
+    for (const def of ANIMAL_TYPES) {
+      const targetCount = this.state.animals[def.id] || 0;
+      const existing = this.animals.filter((a) => a.type === def.id).length;
+      for (let i = existing; i < targetCount; i++) {
+        this.animals.push({
+          id: `${def.id}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+          type: def.id,
+          def,
+          x: p.x + 26 + Math.random() * (p.w - 52),
+          y: p.y + 28 + Math.random() * (p.h - 52),
+          facingLeft: Math.random() < 0.5,
+          targetX: null,
+          targetY: null,
+          waitTimer: 1 + Math.random() * 3,
+          dropTimer: def.interval * (0.4 + Math.random() * 0.6),
+          animTime: Math.random() * 4,
+          loveTimer: 0
+        });
+      }
+    }
+  }
+
+  // --- Quests, Pomodoro, Offline, Actions ---
+  ensureQuest() {
+    if (this.state.quest && this.state.quest.target > 0) return;
+    this.state.quest = this.generateQuest();
+  }
+
+  generateQuest() {
+    const lvl = this.state.level || 1;
+    const pool = ['harvest', 'drops', 'gold'];
+    if (this.state.upgrades.pond) pool.push('fish');
+    if (this.state.settings.goblinEnabled && this.state.difficulty !== 'zen') pool.push('scare');
+    const type = pool[Math.floor(Math.random() * pool.length)];
+    const rewardMult = (1 + (lvl - 1) * 0.35) * this.getDifficulty().rewardMult;
+
+    if (type === 'harvest') {
+      const target = 6 + Math.min(18, lvl * 2);
+      return { type, title: `Colha ${target} plantações`, progress: 0, target, rewardGold: Math.round(55 * rewardMult), rewardXp: Math.round(28 * rewardMult) };
+    }
+    if (type === 'drops') {
+      const target = 3 + Math.min(8, Math.floor(lvl / 2));
+      return { type, title: `Recolha ${target} drops`, progress: 0, target, rewardGold: Math.round(65 * rewardMult), rewardXp: Math.round(30 * rewardMult) };
+    }
+    if (type === 'fish') {
+      const target = 3 + Math.min(6, Math.floor(lvl / 2));
+      return { type, title: `Pesque ${target} peixes`, progress: 0, target, rewardGold: Math.round(85 * rewardMult), rewardXp: Math.round(38 * rewardMult) };
+    }
+    if (type === 'scare') {
+      const target = this.state.difficulty === 'challenge' ? 2 : 1;
+      return { type, title: `Derrote ${target} invasor${target > 1 ? 'es' : ''}`, progress: 0, target, rewardGold: Math.round(80 * rewardMult), rewardXp: Math.round(38 * rewardMult) };
+    }
+    const targetGold = Math.round(90 * rewardMult);
+    return { type: 'gold', title: `Ganhe ${targetGold}g na fazenda`, progress: 0, target: targetGold, rewardGold: Math.round(60 * rewardMult), rewardXp: Math.round(30 * rewardMult) };
+  }
+
+  recordQuestProgress(type, amount = 1) {
+    const q = this.state.quest;
+    if (!q || q.type !== type || q.progress >= q.target) return;
+    const wasReady = q.progress >= q.target;
+    q.progress = Math.min(q.target, q.progress + amount);
+    if (!wasReady && q.progress >= q.target) {
+      audio.playQuestComplete();
+      this.vibrate([15, 25, 20]);
+      if (this.callbacks.onToast) this.callbacks.onToast(`Pedido concluído! Resgate +${q.rewardGold}g.`);
+    }
+    this.notifyStateChange();
+  }
+
+  isQuestReady() {
+    const q = this.state.quest;
+    return Boolean(q && q.progress >= q.target);
+  }
+
+  claimQuest() {
+    const q = this.state.quest;
+    if (!q || q.progress < q.target) return false;
+    this.state.questsCompleted = (this.state.questsCompleted || 0) + 1;
+    this.addGold(q.rewardGold, ZONES.crate.x, ZONES.crate.y - 36);
+    this.addXp(q.rewardXp);
+    this.state.quest = this.generateQuest();
+    audio.playUpgrade();
+    this.notifyStateChange();
+    return true;
+  }
+
+  startPomodoro(minutes = 25) {
+    this.pomodoro = { active: true, totalSec: minutes * 60, remainingSec: minutes * 60 };
+    audio.playUpgrade();
+    if (this.callbacks.onToast) this.callbacks.onToast(`Modo Foco (${minutes}m): produção 2× ativada!`);
+    this.notifyStateChange();
+  }
+
+  stopPomodoro() {
+    this.pomodoro.active = false;
+    this.pomodoro.remainingSec = 0;
+    this.notifyStateChange();
+  }
+
+  applyOfflineProgress() {
+    const now = Date.now();
+    const last = this.state.lastSavedAt || now;
+    const elapsedSec = Math.min(8 * 3600, Math.max(0, (now - last) / 1000));
+    if (elapsedSec < 45) return null;
+
+    const crop = getCropById(this.state.selectedCropId);
+    const cottageBonus = this.state.upgrades.cottage ? 1.3 : 1;
+    const cyclesPerPlot = (elapsedSec * this.getGrowthMultiplier()) / (crop.growTime + 5);
+    const efficiency = Math.min(1, 0.35 + this.state.helperCount * 0.16);
+    const goldGained = Math.max(1, Math.round(cyclesPerPlot * this.state.plotCount * crop.value * this.getValueMultiplier() * efficiency * 0.55 * cottageBonus));
+    const xpGained = Math.max(1, Math.round(goldGained * 0.45));
+    this.addGold(goldGained);
+    this.addXp(xpGained);
+    return { elapsedSec: Math.round(elapsedSec), goldGained, xpGained };
+  }
+
+  addGold(amount, x = null, y = null, isGolden = false) {
+    if (amount <= 0) return;
+    this.state.gold += amount;
+    this.state.totalGoldEarned += amount;
+    this.state.lifetimeGold = (this.state.lifetimeGold || 0) + amount;
+    if (x !== null && y !== null) {
+      this.spawnFloatingText(isGolden ? `★ +${amount}g` : `+${amount}g`, x, y, isGolden ? '#fff07c' : '#ffd966');
+    }
+    this.recordQuestProgress('gold', amount);
+    this.notifyStateChange();
+  }
+
+  addXp(amount) {
+    if (amount <= 0) return;
+    this.state.xp += amount;
+    let leveledUp = false;
+    let bossMilestone = false;
+    while (this.state.xp >= this.getXpForNextLevel()) {
+      this.state.xp -= this.getXpForNextLevel();
+      this.state.level += 1;
+      leveledUp = true;
+      if (this.state.level % 5 === 0) bossMilestone = true;
+    }
+    if (leveledUp) {
+      audio.playUpgrade();
+      this.spawnFloatingText(`Nível ${this.state.level}!`, ZONES.crate.x, ZONES.crate.y - 45, '#a8f084');
+      if (bossMilestone && this.state.difficulty !== 'zen' && this.state.settings.goblinEnabled) {
+        this.spawnBossRaid();
+      }
+    }
+    this.notifyStateChange();
+  }
+
+  notifyStateChange() {
+    if (this.callbacks.onStateChange) this.callbacks.onStateChange(this.state);
+  }
+
+  spawnFloatingText(text, x, y, color = '#fff7d6') {
+    this.floatingTexts.push({ text, x, y, vy: -24, life: 1.3, maxLife: 1.3, color });
+  }
+
+  spawnParticles(x, y, color, count = 6) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 22 + Math.random() * 44;
+      this.particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 18,
+        size: 2.5 + Math.random() * 2.5,
+        color,
+        life: 0.45 + Math.random() * 0.35,
+        maxLife: 0.8
+      });
+    }
+  }
+
+  spawnDrop(x, y, spriteKey, value, dropKind = 'animal') {
+    this.drops.push({
+      x, y: y - 8,
+      vx: (Math.random() - 0.5) * 34,
+      vy: -56 - Math.random() * 22,
+      floorY: y + 6,
+      spriteKey, value, dropKind,
+      age: 0,
+      bobOffset: Math.random() * Math.PI * 2
+    });
+  }
+
+  setDifficulty(diffId) {
+    if (!DIFFICULTIES[diffId]) return;
+    this.state.difficulty = diffId;
+    if (diffId === 'zen') {
+      this.visitors.forEach((v) => { v.state = 'flee'; });
+      this.plots.forEach((p) => { if (p.state === 'weed') p.state = 'empty'; });
+    }
+    this.notifyStateChange();
+  }
+
+  setMixMode(enabled) {
+    this.state.mixMode = Boolean(enabled);
+    this.notifyStateChange();
+  }
+
+  selectCrop(cropId) {
+    if (!this.state.unlockedCrops.includes(cropId)) return false;
+    this.state.selectedCropId = cropId;
+    this.state.mixMode = false;
+    this.notifyStateChange();
+    return true;
+  }
+
+  unlockCrop(cropId) {
+    const def = getCropById(cropId);
+    if (!def || this.state.unlockedCrops.includes(cropId)) return false;
+    if (this.state.gold < def.unlockCost) return false;
+    this.state.gold -= def.unlockCost;
+    this.state.unlockedCrops.push(cropId);
+    this.state.selectedCropId = cropId;
+    audio.playUpgrade();
+    this.notifyStateChange();
+    return true;
+  }
+
+  buyUpgrade(upgradeId) {
+    const def = UPGRADE_DEFS.find((u) => u.id === upgradeId);
+    if (!def) return false;
+    const cur = this.state.upgrades[upgradeId] || 0;
+    if (cur >= def.max) return false;
+    const cost = getUpgradeCost(def, cur, this.state.prestigeCount || 0);
+    if (this.state.gold < cost) return false;
+    this.state.gold -= cost;
+    this.state.upgrades[upgradeId] = cur + 1;
+    audio.playUpgrade();
+    if (upgradeId === 'windmill') this.spawnParticles(ZONES.windmill.x, ZONES.windmill.y - 30, '#fff3b0', 16);
+    if (upgradeId === 'cottage') { this.cottageBuildTimer = 3.2; this.spawnParticles(ZONES.cottage.x, ZONES.cottage.y - 20, '#f4d58d', 16); }
+    if (upgradeId === 'pond') this.spawnParticles(ZONES.pond.x, ZONES.pond.y, '#70d6ff', 18);
+    if (upgradeId === 'guard') this.spawnParticles(this.guard.x, this.guard.y - 16, '#a8dadc', 14);
+    this.notifyStateChange();
+    return true;
+  }
+
+  buyPlot() {
+    if (this.state.plotCount >= MAX_PLOTS) return false;
+    const cost = getPlotCost(this.state.plotCount, this.state.prestigeCount || 0);
+    if (this.state.gold < cost) return false;
+    this.state.gold -= cost;
+    this.state.plotCount += 1;
+    this.syncEntitiesFromState();
+    const newest = this.plots[this.plots.length - 1];
+    if (newest) this.spawnParticles(newest.x, newest.y, '#c58c58', 10);
+    audio.playUpgrade();
+    this.notifyStateChange();
+    return true;
+  }
+
+  buyHelper() {
+    if (this.state.helperCount >= this.getMaxHelpers()) return false;
+    const cost = getHelperCost(this.state.helperCount, this.state.prestigeCount || 0);
+    if (this.state.gold < cost) return false;
+    this.state.gold -= cost;
+    this.state.helperCount += 1;
+    this.syncEntitiesFromState();
+    const newest = this.workers[this.workers.length - 1];
+    if (newest) this.spawnParticles(newest.x, newest.y - 16, '#ffd966', 12);
+    audio.playUpgrade();
+    this.notifyStateChange();
+    return true;
+  }
+
+  buyAnimal(typeId) {
+    const def = ANIMAL_TYPES.find((a) => a.id === typeId);
+    if (!def) return false;
+    const owned = this.state.animals[typeId] || 0;
+    if (owned >= 4) return false;
+    const cost = getAnimalCost(def, owned, this.state.prestigeCount || 0);
+    if (this.state.gold < cost) return false;
+    this.state.gold -= cost;
+    this.state.animals[typeId] = owned + 1;
+    this.syncEntitiesFromState();
+    audio.playPet();
+    this.notifyStateChange();
+    return true;
+  }
+
+  performPrestige() {
+    const gainedStars = this.getPrestigeStarsPreview();
+    if (gainedStars <= 0) return false;
+
+    const nextPrestige = (this.state.prestigeCount || 0) + 1;
+    const nextStars = (this.state.prestigeStars || 0) + gainedStars;
+    const startingPlots = Math.min(9, 5 + Math.min(4, nextPrestige));
+    const startingGold = 35 + nextPrestige * 25;
+
+    this.state.prestigeCount = nextPrestige;
+    this.state.prestigeStars = nextStars;
+    this.state.gold = startingGold;
+    this.state.totalGoldEarned = startingGold;
+    this.state.xp = 0;
+    this.state.level = 1;
+    this.state.selectedCropId = 'wheat';
+    this.state.mixMode = false;
+    this.state.unlockedCrops = ['wheat'];
+    this.state.plotCount = startingPlots;
+    this.state.helperCount = 1;
+    this.state.upgrades = { growthSpeed: 0, harvestValue: 0, workerSpeed: 0, autoCollect: 0, windmill: 0, cottage: 0, pond: 0, guard: 0 };
+    this.state.animals = { chicken: 1, cow: 0, sheep: 0, pig: 0 };
+    this.state.quest = null;
+
+    this.plots = [];
+    this.workers = [];
+    this.animals = [];
+    this.drops = [];
+    this.visitors = [];
+    this.raidCooldown = 38;
+    this.ensureQuest();
+    this.rollMarket();
+    this.syncEntitiesFromState();
+
+    audio.playGolden();
+    this.vibrate([25, 40, 50]);
+    if (this.callbacks.onToast) this.callbacks.onToast(`⭐ Temporada ${nextPrestige + 1}! +${gainedStars}⭐`);
+    this.notifyStateChange();
+    return true;
+  }
+
+  setGoblinEnabled(enabled) {
+    this.state.settings.goblinEnabled = Boolean(enabled);
+    if (!enabled) this.visitors.forEach((v) => { v.state = 'flee'; });
+    this.notifyStateChange();
+  }
+
+  setWeatherEnabled(enabled) {
+    this.state.settings.weatherEnabled = Boolean(enabled);
+    if (!enabled) {
+      this.isRaining = false;
+      this.raindrops = [];
+      this.snowflakes = [];
+      this.fireflies = [];
+    }
+    this.notifyStateChange();
+  }
+
+  // --- 2D Simulation Update ---
+  update(dt) {
+    const cdt = Math.min(dt, 0.1);
+    this.time += cdt;
+    if (this.cottageBuildTimer > 0) this.cottageBuildTimer = Math.max(0, this.cottageBuildTimer - cdt);
+
+    this.updatePomodoro(cdt);
+    this.updateSeasonAndMarket(cdt);
+    this.updateWeather(cdt);
+    this.updatePlots(cdt);
+    this.updateWorkers(cdt);
+    this.updateGuard(cdt);
+    this.updateAnimals(cdt);
+    this.updatePond(cdt);
+    this.updateDrops(cdt);
+    this.updateVisitors(cdt);
+    this.updateBirds(cdt);
+    this.updateParticles(cdt);
+    this.updateFloatingTexts(cdt);
+  }
+
+  updatePomodoro(dt) {
+    if (!this.pomodoro.active) return;
+    this.pomodoro.remainingSec -= dt;
+    if (this.pomodoro.remainingSec <= 0) {
+      this.pomodoro.active = false;
+      this.pomodoro.remainingSec = 0;
+      this.state.pomodorosCompleted = (this.state.pomodorosCompleted || 0) + 1;
+      const bonus = Math.round((80 + this.state.level * 25) * this.getValueMultiplier());
+      this.addGold(bonus, ZONES.crate.x, ZONES.crate.y - 44, true);
+      this.addXp(45);
+      audio.playPomodoroBell();
+      this.vibrate([30, 50, 30]);
+      if (this.callbacks.onToast) this.callbacks.onToast(`Ciclo de Foco concluído! +${bonus}g!`);
+      this.notifyStateChange();
+    }
+  }
+
+  updateSeasonAndMarket(dt) {
+    this.market.timer -= dt;
+    if (this.market.timer <= 0) {
+      this.rollMarket();
+      const hot = getCropById(this.market.hotCropId);
+      if (this.callbacks.onToast) this.callbacks.onToast(`Mercado: ${hot.name} em alta (+50%)!`);
+      this.notifyStateChange();
+    }
+    this.seasonTimer -= dt;
+    if (this.seasonTimer <= 0) {
+      this.seasonTimer = 210;
+      this.state.seasonIndex = ((this.state.seasonIndex || 0) + 1) % SEASONS.length;
+      const season = this.getSeason();
+      if (this.callbacks.onToast) this.callbacks.onToast(`${season.icon} Chegou o ${season.name}!`);
+      this.notifyStateChange();
+    }
+  }
+
+  updateWeather(dt) {
+    if (!this.state.settings.weatherEnabled) return;
+    this.dayTime += dt;
+    const season = this.getSeason();
+    const isWinter = season.id === 'winter';
+
+    this.rainTimer -= dt;
+    if (this.rainTimer <= 0) {
+      this.isRaining = !this.isRaining && !isWinter;
+      this.rainTimer = this.isRaining ? 34 : (season.id === 'spring' ? 75 : 115) + Math.random() * 60;
+      if (this.isRaining && this.callbacks.onToast) this.callbacks.onToast('Chuvinha suave! Canteiros regados (+40%).');
+    }
+
+    if (this.isRaining) {
+      for (const p of this.plots) { if (p.state === 'growing') p.watered = true; }
+      while (this.raindrops.length < 70) {
+        this.raindrops.push({ x: Math.random() * WORLD_W, y: Math.random() * WORLD_H, vy: 260 + Math.random() * 80, len: 9 + Math.random() * 6 });
+      }
+    }
+    for (let i = this.raindrops.length - 1; i >= 0; i--) {
+      const r = this.raindrops[i];
+      r.y += r.vy * dt;
+      r.x -= 32 * dt;
+      if (r.y > WORLD_H) {
+        if (this.isRaining) { r.y = -10; r.x = Math.random() * WORLD_W; }
+        else this.raindrops.splice(i, 1);
+      }
+    }
+
+    if (isWinter && this.snowflakes.length < 48 && Math.random() < dt * 12) {
+      this.snowflakes.push({ x: Math.random() * WORLD_W, y: -10, vy: 32 + Math.random() * 20, phase: Math.random() * 6, size: 2 + Math.random() * 1.6 });
+    }
+    for (let i = this.snowflakes.length - 1; i >= 0; i--) {
+      const s = this.snowflakes[i];
+      s.y += s.vy * dt;
+      s.x += Math.sin(this.time * 2 + s.phase) * 14 * dt;
+      if (s.y > WORLD_H || !isWinter) this.snowflakes.splice(i, 1);
+    }
+
+    const night = this.getNightFactor();
+    if (night > 0.35 && this.fireflies.length < 22 && Math.random() < dt * 2.5) {
+      this.fireflies.push({ x: 80 + Math.random() * (WORLD_W - 160), y: 120 + Math.random() * (WORLD_H - 220), phase: Math.random() * 6, vx: (Math.random() - 0.5) * 16, vy: (Math.random() - 0.5) * 12, life: 5 + Math.random() * 4 });
+    }
+    for (let i = this.fireflies.length - 1; i >= 0; i--) {
+      const f = this.fireflies[i];
+      f.life -= dt;
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      if (f.life <= 0 || night < 0.2) this.fireflies.splice(i, 1);
+    }
+  }
+
+  updatePlots(dt) {
+    const growthMult = this.getGrowthMultiplier();
+    const diff = this.getDifficulty();
+    const season = this.getSeason();
+    const prestigePressure = 1 + (this.state.prestigeCount || 0) * 0.28;
+
+    for (const p of this.plots) {
+      if (p.state === 'growing') {
+        const crop = getCropById(p.cropId);
+        const waterBoost = p.watered ? 1.55 : 0.65;
+        p.progress += (dt * growthMult * waterBoost) / crop.growTime;
+        if (p.watered && !this.isRaining && diff.dryRate > 0 && Math.random() < dt * diff.dryRate * season.dryMult * prestigePressure) {
+          p.watered = false;
+        }
+        if (p.progress >= 1) { p.progress = 1; p.state = 'ready'; }
+      } else if (p.state === 'empty' && !p.claimedBy && diff.weedRate > 0 && Math.random() < dt * diff.weedRate * prestigePressure) {
+        p.state = 'weed';
+      }
+    }
+  }
+
+  pickTaskForWorker(worker) {
+    const dist = (p) => Math.hypot(p.x - worker.x, p.y - worker.y);
+    const findBest = (pred) => {
+      let best = null;
+      let bestD = Infinity;
+      for (const p of this.plots) {
+        if (pred(p) && (!p.claimedBy || p.claimedBy === worker.id)) {
+          const d = dist(p);
+          if (d < bestD) { bestD = d; best = p; }
+        }
+      }
+      return best;
+    };
+    let p = findBest((x) => x.state === 'ready');
+    if (p) return { plot: p, task: 'harvest' };
+    p = findBest((x) => x.state === 'growing' && !x.watered);
+    if (p) return { plot: p, task: 'water' };
+    p = findBest((x) => x.state === 'weed');
+    if (p) return { plot: p, task: 'weed' };
+    p = findBest((x) => x.state === 'empty');
+    if (p) return { plot: p, task: 'plant' };
+    return null;
+  }
+
+  releasePlotClaim(worker) {
+    if (worker.targetPlot && worker.targetPlot.claimedBy === worker.id) {
+      worker.targetPlot.claimedBy = null;
+    }
+    worker.targetPlot = null;
+  }
+
+  moveTowards(ent, tx, ty, speed, dt) {
+    const dx = tx - ent.x;
+    const dy = ty - ent.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= 5) return true;
+    ent.facingLeft = dx < -1;
+    ent.x += (dx / d) * speed * dt;
+    ent.y += (dy / d) * speed * dt;
+    return false;
+  }
+
+  updateWorkers(dt) {
+    const speed = this.getWorkerSpeed();
+    for (const w of this.workers) {
+      w.animTime += dt;
+      if (w.expressionTimer > 0) { w.expressionTimer -= dt; if (w.expressionTimer <= 0) w.expression = null; }
+
+      if (w.id === 0 && this.cottageBuildTimer > 0 && w.state !== 'carry_to_crate') {
+        this.releasePlotClaim(w);
+        const arrived = this.moveTowards(w, ZONES.cottage.x + 36, ZONES.cottage.y + 18, speed * 1.2, dt);
+        w.anim = arrived ? 'hammering' : 'run';
+        if (arrived) w.facingLeft = true;
+        continue;
+      }
+
+      if (w.state === 'idle') {
+        const assignment = this.pickTaskForWorker(w);
+        if (assignment) {
+          assignment.plot.claimedBy = w.id;
+          w.targetPlot = assignment.plot;
+          w.taskType = assignment.task;
+          w.state = 'move_to_plot';
+          w.anim = 'walk';
+        } else {
+          w.idleTimer -= dt;
+          if (w.wanderX !== null) {
+            const arrived = this.moveTowards(w, w.wanderX, w.wanderY, speed * 0.55, dt);
+            w.anim = arrived ? 'idle' : 'walk';
+            if (arrived) { w.wanderX = null; w.idleTimer = 1.6 + Math.random() * 2.2; }
+          } else if (w.idleTimer <= 0) {
+            w.wanderX = 330 + Math.random() * 340;
+            w.wanderY = 260 + Math.random() * 330;
+          } else {
+            w.anim = 'idle';
+          }
+        }
+      } else if (w.state === 'move_to_plot') {
+        const p = w.targetPlot;
+        if (!p) { w.state = 'idle'; continue; }
+        const arrived = this.moveTowards(w, p.x - 16, p.y + 4, speed, dt);
+        if (!arrived) {
+          w.anim = 'walk';
+        } else {
+          w.facingLeft = false;
+          w.state = 'working';
+          w.animTime = 0;
+          if (w.taskType === 'plant') { w.anim = 'dig'; w.actionTimer = 0.9; }
+          else if (w.taskType === 'weed') { w.anim = 'dig'; w.actionTimer = 1.1; }
+          else if (w.taskType === 'water') { w.anim = 'watering'; w.actionTimer = 0.8; w.expression = 'expr_working'; w.expressionTimer = 0.8; }
+          else { w.anim = 'doing'; w.actionTimer = 0.7; }
+        }
+      } else if (w.state === 'working') {
+        w.actionTimer -= dt;
+        const p = w.targetPlot;
+        if (w.taskType === 'water' && Math.random() < 0.25 && p) this.spawnParticles(p.x, p.y - 4, '#6ec6ff', 1);
+        if (w.actionTimer <= 0) {
+          if (p) {
+            if (w.taskType === 'weed' && p.state === 'weed') {
+              p.state = 'empty';
+              this.spawnParticles(p.x, p.y - 4, '#52b788', 6);
+              audio.playWeedPull();
+              this.releasePlotClaim(w);
+              w.state = 'idle'; w.anim = 'idle';
+            } else if (w.taskType === 'plant' && p.state === 'empty') {
+              const cropId = this.pickNextCropId();
+              this.paySeedCost(cropId);
+              p.cropId = cropId; p.state = 'growing'; p.progress = 0.04; p.watered = this.isRaining; p.isGolden = this.rollGolden();
+              this.spawnParticles(p.x, p.y - 4, p.isGolden ? '#ffe066' : '#b07d4f', 5);
+              audio.playPlant();
+              this.releasePlotClaim(w);
+              w.state = 'idle'; w.anim = 'idle';
+            } else if (w.taskType === 'water' && p.state === 'growing') {
+              p.watered = true; p.progress = Math.min(0.99, p.progress + 0.08);
+              this.spawnParticles(p.x, p.y - 6, '#64c8ff', 6);
+              audio.playWater();
+              this.releasePlotClaim(w);
+              w.state = 'idle'; w.anim = 'idle';
+            } else if (w.taskType === 'harvest' && p.state === 'ready') {
+              const cropId = p.cropId; const wasGolden = p.isGolden;
+              p.state = 'empty'; p.progress = 0; p.watered = false; p.isGolden = false;
+              this.releasePlotClaim(w);
+              w.carryingCrop = cropId; w.carryingGolden = wasGolden;
+              w.state = 'carry_to_crate'; w.anim = 'carry';
+              if (wasGolden) audio.playGolden(); else audio.playHarvest();
+            } else {
+              this.releasePlotClaim(w);
+              w.state = 'idle'; w.anim = 'idle';
+            }
+          } else {
+            w.state = 'idle'; w.anim = 'idle';
+          }
+        }
+      } else if (w.state === 'carry_to_crate') {
+        const arrived = this.moveTowards(w, ZONES.crate.x + 14, ZONES.crate.y + 18, speed * 0.92, dt);
+        if (!arrived) {
+          w.anim = 'carry';
+        } else {
+          const crop = getCropById(w.carryingCrop);
+          const goldMult = (w.carryingGolden ? 3 : 1) * this.getCropMarketMultiplier(crop.id);
+          const gold = Math.max(1, Math.round(crop.value * this.getValueMultiplier() * goldMult));
+          this.state.harvests += 1;
+          if (w.carryingGolden) this.state.goldenHarvests = (this.state.goldenHarvests || 0) + 1;
+          this.addGold(gold, ZONES.crate.x, ZONES.crate.y - 26, w.carryingGolden);
+          this.addXp(crop.xp * (w.carryingGolden ? 2 : 1));
+          this.recordQuestProgress('harvest', 1);
+          this.spawnParticles(ZONES.crate.x, ZONES.crate.y - 8, w.carryingGolden ? '#fff07c' : '#ffd966', 7);
+          audio.playCoin();
+          w.carryingCrop = null; w.carryingGolden = false;
+          w.state = 'idle'; w.anim = 'idle';
+        }
+      }
+    }
+  }
+
+  updateGuard(dt) {
+    const guardLvl = this.state.upgrades.guard || 0;
+    if (guardLvl <= 0) return;
+    const g = this.guard;
+    g.animTime += dt;
+    if (g.attackCooldown > 0) g.attackCooldown -= dt;
+
+    let target = null;
+    let bestD = Infinity;
+    for (const v of this.visitors) {
+      if (v.state === 'flee') continue;
+      const d = Math.hypot(v.x - g.x, v.y - g.y);
+      if (d < bestD) { bestD = d; target = v; }
+    }
+
+    const moveSpeed = 112 + guardLvl * 18;
+    if (target) {
+      const arrived = this.moveTowards(g, target.x - 18, target.y, moveSpeed, dt);
+      if (!arrived) {
+        g.anim = 'run';
+      } else {
+        g.facingLeft = target.x < g.x;
+        g.anim = 'attack';
+        if (g.attackCooldown <= 0) {
+          g.attackCooldown = Math.max(0.55, 1.15 - guardLvl * 0.2);
+          this.damageVisitor(target, 2 + guardLvl * 2, false);
+        }
+      }
+      return;
+    }
+
+    if (g.targetX !== null) {
+      const arrived = this.moveTowards(g, g.targetX, g.targetY, 46, dt);
+      g.anim = arrived ? 'idle' : 'walk';
+      if (arrived) { g.targetX = null; g.waitTimer = 1.6 + Math.random() * 2.4; }
+    } else {
+      g.waitTimer -= dt;
+      g.anim = 'idle';
+      if (g.waitTimer <= 0) {
+        g.targetX = 340 + Math.random() * 340;
+        g.targetY = 260 + Math.random() * 360;
+      }
+    }
+  }
+
+  updateAnimals(dt) {
+    const p = ZONES.pasture;
+    const seasonAnimalMult = this.getSeason().animalMult;
+    for (const a of this.animals) {
+      a.animTime += dt;
+      if (a.loveTimer > 0) a.loveTimer -= dt;
+      if (a.targetX !== null) {
+        const arrived = this.moveTowards(a, a.targetX, a.targetY, 24, dt);
+        if (arrived) { a.targetX = null; a.waitTimer = 2 + Math.random() * 4; }
+      } else {
+        a.waitTimer -= dt;
+        if (a.waitTimer <= 0) {
+          a.targetX = p.x + 24 + Math.random() * (p.w - 48);
+          a.targetY = p.y + 26 + Math.random() * (p.h - 48);
+        }
+      }
+      a.dropTimer -= dt;
+      if (a.dropTimer <= 0 && this.drops.length < 20) {
+        a.dropTimer = a.def.interval * (0.85 + Math.random() * 0.3);
+        const value = Math.max(1, Math.round(a.def.dropValue * this.getValueMultiplier() * seasonAnimalMult));
+        this.spawnDrop(a.x, a.y, `drop_${a.def.dropId}`, value, 'animal');
+      }
+    }
+  }
+
+  updatePond(dt) {
+    if (!this.state.upgrades.pond) return;
+    const pond = ZONES.pond;
+    for (const d of this.ducks) {
+      d.animTime += dt;
+      const arrived = this.moveTowards(d, d.tx, d.ty, 14, dt);
+      if (arrived) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 0.25 + Math.random() * 0.52;
+        d.tx = pond.x + Math.cos(ang) * pond.rx * rad;
+        d.ty = pond.y + Math.sin(ang) * pond.ry * rad;
+      }
+    }
+
+    const f = this.fisher;
+    f.animTime += dt;
+    f.timer -= dt;
+    if (f.state === 'casting' && f.timer <= 0) {
+      f.state = 'waiting'; f.anim = 'waiting'; f.animTime = 0;
+      f.timer = (this.pomodoro.active ? 5 : 9) + Math.random() * 5;
+      f.biteBonusWindow = false;
+    } else if (f.state === 'waiting' && f.timer <= 0) {
+      f.state = 'reeling'; f.anim = 'reeling'; f.animTime = 0;
+      f.timer = 2.6; f.biteBonusWindow = true;
+      audio.playSplash();
+    } else if (f.state === 'reeling' && f.timer <= 0) {
+      this.finishFishCatch(false);
+    } else if (f.state === 'caught' && f.timer <= 0) {
+      f.state = 'casting'; f.anim = 'casting'; f.animTime = 0; f.timer = 1.3;
+    }
+  }
+
+  finishFishCatch(clickedBonus) {
+    const f = this.fisher;
+    f.state = 'caught'; f.anim = 'caught'; f.animTime = 0; f.timer = 1.1; f.biteBonusWindow = false;
+    const val = Math.round((45 + this.state.level * 14) * this.getValueMultiplier() * this.getSeason().animalMult * (clickedBonus ? 2 : 1));
+    this.state.fishCaught = (this.state.fishCaught || 0) + 1;
+    this.recordQuestProgress('fish', 1);
+    this.spawnDrop(ZONES.pier.x - 16, ZONES.pier.y + 8, 'drop_fish', val, 'fish');
+    this.spawnParticles(ZONES.pier.x + 28, ZONES.pier.y, '#7ce8ff', 10);
+    if (clickedBonus) {
+      this.spawnFloatingText('Pesca Perfeita!', ZONES.pier.x, ZONES.pier.y - 42, '#7ce8ff');
+      audio.playGolden();
+      this.vibrate(20);
+    } else {
+      audio.playSplash();
+    }
+  }
+
+  updateDrops(dt) {
+    const autoCollect = Boolean(this.state.upgrades.autoCollect);
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      const d = this.drops[i];
+      d.age += dt;
+      d.vy += 240 * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      if (d.y >= d.floorY) {
+        d.y = d.floorY; d.vy *= -0.35; d.vx *= 0.6;
+        if (Math.abs(d.vy) < 12) d.vy = 0;
+      }
+      if ((autoCollect && d.age > 2.4) || d.age > 45) this.collectDrop(i, false);
+    }
+  }
+
+  collectDrop(index, clickedBonus = true) {
+    const d = this.drops[index];
+    if (!d) return;
+    this.drops.splice(index, 1);
+    const amount = clickedBonus ? Math.round(d.value * 1.2) : d.value;
+    this.addGold(amount, d.x, d.y - 16);
+    this.addXp(Math.max(2, Math.round(amount * 0.25)));
+    if (d.dropKind === 'animal') this.recordQuestProgress('drops', 1);
+    this.spawnParticles(d.x, d.y - 6, '#ffe066', 6);
+    audio.playCoin();
+  }
+
+  spawnRaider(kind, targetPlot, offset = 0, isBoss = false) {
+    const diff = this.getDifficulty();
+    const prestigeHpScale = 1 + (this.state.prestigeCount || 0) * 0.45;
+    const baseHp = (isBoss ? 18 : 4) + Math.floor(this.state.level * (isBoss ? 3.2 : 0.9));
+    const maxHp = Math.max(2, Math.round(baseHp * diff.hpMult * prestigeHpScale));
+    const fromBottom = Math.random() < 0.5;
+    this.visitors.push({
+      kind, isBoss, hp: maxHp, maxHp,
+      scale: isBoss ? 2.5 : 1.95,
+      x: fromBottom ? 440 + offset * 24 : WORLD_W + 30 + offset * 30,
+      y: fromBottom ? WORLD_H + 30 + offset * 24 : 260 + Math.random() * 340,
+      facingLeft: true,
+      state: 'enter',
+      anim: kind === 'goblin' ? 'run' : 'walk',
+      animTime: 0,
+      targetPlot,
+      stealTimer: 0,
+      hurtTimer: 0
+    });
+  }
+
+  spawnBossRaid() {
+    const candidates = this.plots.filter((p) => p.state === 'growing' || p.state === 'ready');
+    const targetPlot = candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : this.plots[0];
+    if (!targetPlot) return;
+    const kind = this.getNightFactor() > 0.4 ? 'skeleton' : 'goblin';
+    this.spawnRaider(kind, targetPlot, 0, true);
+    audio.playBossAlert();
+    this.vibrate([30, 40, 30]);
+    const name = kind === 'skeleton' ? 'Esqueleto Chefe' : 'Goblin Rei';
+    if (this.callbacks.onToast) this.callbacks.onToast(`👑 ${name} invadiu a fazenda!`);
+  }
+
+  updateVisitors(dt) {
+    const diff = this.getDifficulty();
+    const allowRaids = this.state.settings.goblinEnabled && diff.id !== 'zen';
+
+    if (allowRaids && this.visitors.length === 0) {
+      this.raidCooldown -= dt * this.getSeason().raidMult;
+      if (this.raidCooldown <= 0) {
+        const candidates = this.plots.filter((p) => p.state === 'growing' || p.state === 'ready');
+        if (candidates.length > 0) {
+          const [minG, maxG] = diff.groupSize;
+          const count = minG + Math.floor(Math.random() * (maxG - minG + 1));
+          const isNight = this.getNightFactor() > 0.48;
+          const bossChance = diff.id === 'challenge' && this.state.level >= 4 ? 0.18 : 0.08;
+          if (Math.random() < bossChance) {
+            this.spawnBossRaid();
+          } else {
+            for (let i = 0; i < count; i++) {
+              const targetPlot = candidates[Math.floor(Math.random() * candidates.length)];
+              this.spawnRaider(isNight && Math.random() < 0.55 ? 'skeleton' : 'goblin', targetPlot, i, false);
+            }
+            audio.playGoblinAlert();
+          }
+        }
+        const [minR, maxR] = diff.raidInterval;
+        this.raidCooldown = minR + Math.random() * (maxR - minR);
+      }
+    }
+
+    for (let i = this.visitors.length - 1; i >= 0; i--) {
+      const v = this.visitors[i];
+      v.animTime += dt;
+      if (v.state === 'enter') {
+        const baseSpeed = v.kind === 'skeleton' ? 58 : 88;
+        const moveSpeed = v.isBoss ? baseSpeed * 0.72 : baseSpeed;
+        const arrived = this.moveTowards(v, v.targetPlot.x + 14, v.targetPlot.y + 2, moveSpeed, dt);
+        if (!arrived) v.anim = v.kind === 'goblin' ? 'run' : 'walk';
+        else { v.state = 'stealing'; v.anim = v.kind === 'goblin' ? 'doing' : 'attack'; v.stealTimer = 0; }
+      } else if (v.state === 'stealing') {
+        v.stealTimer += dt;
+        if (v.stealTimer >= (v.isBoss ? 11 : 7.5)) {
+          if (v.targetPlot && v.targetPlot.state !== 'empty' && v.targetPlot.state !== 'weed') {
+            v.targetPlot.state = 'growing';
+            v.targetPlot.progress = Math.max(0.1, v.targetPlot.progress - (v.isBoss ? 0.65 : 0.42));
+            this.spawnFloatingText('Saqueou!', v.targetPlot.x, v.targetPlot.y - 26, '#ff9e7d');
+          }
+          v.state = 'flee'; v.anim = v.kind === 'goblin' ? 'run' : 'walk';
+        }
+      } else if (v.state === 'hurt') {
+        v.hurtTimer -= dt;
+        if (v.hurtTimer <= 0) {
+          v.state = v.hp <= 0 ? 'flee' : 'stealing';
+          v.anim = v.hp <= 0 ? (v.kind === 'goblin' ? 'run' : 'walk') : (v.kind === 'goblin' ? 'doing' : 'attack');
+        }
+      } else if (v.state === 'flee') {
+        v.facingLeft = false;
+        v.x += 170 * dt;
+        if (v.x > WORLD_W + 70) this.visitors.splice(i, 1);
+      }
+    }
+  }
+
+  damageVisitor(v, amount, byPlayer = true) {
+    if (!v || v.state === 'flee') return;
+    v.hp = Math.max(0, v.hp - amount);
+    v.state = 'hurt'; v.anim = 'hurt'; v.animTime = 0; v.hurtTimer = 0.28;
+    this.spawnFloatingText(`-${amount}`, v.x, v.y - (v.isBoss ? 52 : 38), byPlayer ? '#ffadad' : '#a8dadc');
+    this.spawnParticles(v.x, v.y - 16, v.isBoss ? '#c77dff' : '#ffcf56', 6);
+    if (byPlayer) audio.playGoblinBonk(); else audio.playSwordHit();
+
+    if (v.hp <= 0) {
+      this.state.goblinsScared += 1;
+      if (v.isBoss) this.state.bossesDefeated = (this.state.bossesDefeated || 0) + 1;
+      const mult = (v.isBoss ? 4.5 : 1) * (v.kind === 'skeleton' ? 1.35 : 1);
+      const bonus = Math.round((24 + this.state.level * 12) * this.getValueMultiplier() * mult);
+      this.addGold(byPlayer ? bonus : Math.round(bonus * 0.8), v.x, v.y - 46, v.isBoss);
+      this.addXp(v.isBoss ? 75 : 18);
+      this.recordQuestProgress('scare', 1);
+      this.spawnParticles(v.x, v.y - 18, '#ffe066', v.isBoss ? 18 : 10);
+      if (v.isBoss) { audio.playGolden(); this.vibrate([25, 35, 45]); }
+      else this.vibrate(14);
+    }
+  }
+
+  updateBirds(dt) {
+    if (this.birds.length < 2 && Math.random() < dt * 0.08) {
+      const fromLeft = Math.random() < 0.5;
+      this.birds.push({ x: fromLeft ? -30 : WORLD_W + 30, y: 120 + Math.random() * 520, vx: fromLeft ? 54 : -54, animTime: 0 });
+    }
+    for (let i = this.birds.length - 1; i >= 0; i--) {
+      const b = this.birds[i];
+      b.animTime += dt;
+      b.x += b.vx * dt;
+      b.y += Math.sin(this.time * 4 + i) * 10 * dt;
+      if (b.x < -60 || b.x > WORLD_W + 60) this.birds.splice(i, 1);
+    }
+  }
+
+  updateParticles(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      p.vy += 140 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+  }
+
+  updateFloatingTexts(dt) {
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const t = this.floatingTexts[i];
+      t.life -= dt;
+      t.y += t.vy * dt;
+      if (t.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+  }
+
+  // --- Tap Interaction in 2D World ---
+  handleTap(screenX, screenY) {
+    const { x, y } = this.screenToWorld(screenX, screenY);
+
+    // 1. Raiders / Bosses
+    for (const v of this.visitors) {
+      if (v.state === 'flee') continue;
+      if (Math.hypot(x - v.x, y - (v.y - 16)) < (v.isBoss ? 44 : 34)) {
+        this.damageVisitor(v, this.getClickDamage(), true);
+        return true;
+      }
+    }
+
+    // 2. Drops
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      const d = this.drops[i];
+      if (Math.hypot(x - d.x, y - (d.y - 6)) < 28) {
+        this.collectDrop(i, true);
+        return true;
+      }
+    }
+
+    // 3. Pond / Fisher
+    if (this.state.upgrades.pond) {
+      const dx = (x - ZONES.pond.x) / (ZONES.pond.rx + 25);
+      const dy = (y - ZONES.pond.y) / (ZONES.pond.ry + 25);
+      if (dx * dx + dy * dy <= 1 || Math.hypot(x - ZONES.pier.x, y - ZONES.pier.y) < 42) {
+        if (this.fisher.state === 'reeling') this.finishFishCatch(true);
+        else if (this.fisher.state === 'waiting') {
+          this.fisher.timer = Math.max(0.2, this.fisher.timer - 3);
+          this.spawnParticles(ZONES.pier.x + 28, ZONES.pier.y, '#7ce8ff', 5);
+          audio.playWater();
+        }
+        return true;
+      }
+    }
+
+    // 4. Plots (2D grid)
+    for (const p of this.plots) {
+      if (Math.abs(x - p.x) < 28 && Math.abs(y - (p.y - 6)) < 26) {
+        if (p.state === 'weed') {
+          p.state = 'empty';
+          this.addXp(2);
+          this.spawnParticles(p.x, p.y - 4, '#52b788', 7);
+          audio.playWeedPull();
+          return true;
+        }
+        if (p.state === 'empty') {
+          const cropId = this.pickNextCropId();
+          this.paySeedCost(cropId);
+          p.cropId = cropId; p.state = 'growing'; p.progress = 0.08; p.watered = true; p.isGolden = this.rollGolden();
+          this.spawnParticles(p.x, p.y - 4, p.isGolden ? '#ffe066' : '#b07d4f', 6);
+          audio.playPlant();
+          return true;
+        }
+        if (p.state === 'growing') {
+          p.watered = true;
+          p.progress = Math.min(1, p.progress + 0.34);
+          if (p.progress >= 1) p.state = 'ready';
+          this.spawnParticles(p.x, p.y - 8, '#64c8ff', 7);
+          audio.playWater();
+          return true;
+        }
+        if (p.state === 'ready') {
+          const crop = getCropById(p.cropId);
+          const wasGolden = p.isGolden;
+          const mult = (wasGolden ? 3 : 1) * this.getCropMarketMultiplier(crop.id);
+          const gold = Math.max(1, Math.round(crop.value * this.getValueMultiplier() * 1.25 * mult));
+          p.state = 'empty'; p.progress = 0; p.watered = false; p.isGolden = false;
+          this.state.harvests += 1;
+          if (wasGolden) this.state.goldenHarvests = (this.state.goldenHarvests || 0) + 1;
+          this.addGold(gold, p.x, p.y - 26, wasGolden);
+          this.addXp(crop.xp + (wasGolden ? 10 : 2));
+          this.recordQuestProgress('harvest', 1);
+          this.spawnParticles(p.x, p.y - 8, wasGolden ? '#fff07c' : '#ffe066', 9);
+          if (wasGolden) { audio.playGolden(); this.vibrate([18, 25, 22]); }
+          else audio.playHarvest();
+          return true;
+        }
+      }
+    }
+
+    // 5. Animals
+    for (const a of this.animals) {
+      if (Math.hypot(x - a.x, y - (a.y - 12)) < 30) {
+        a.loveTimer = 1.4;
+        a.dropTimer = Math.max(0.5, a.dropTimer - 8);
+        this.spawnParticles(a.x, a.y - 18, '#ff8fab', 6);
+        audio.playPet();
+        return true;
+      }
+    }
+
+    // 6. Workers
+    for (const w of this.workers) {
+      if (Math.hypot(x - w.x, y - (w.y - 16)) < 28) {
+        w.expression = 'expr_love';
+        w.expressionTimer = 1.2;
+        this.spawnParticles(w.x, w.y - 24, '#ffe066', 5);
+        audio.playPet();
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  // --- Fullscreen 2D Top-Down Rendering with Y-Sorting ---
+  render() {
+    const ctx = this.ctx;
+    const season = this.getSeason();
+    const night = this.getNightFactor();
+
+    // Base meadow color
+    let meadow = '#7cc462';
+    let meadowDark = '#6ab052';
+    if (season.id === 'autumn') { meadow = '#c9a65b'; meadowDark = '#b38f46'; }
+    else if (season.id === 'winter') { meadow = '#dcecf4'; meadowDark = '#c5dce8'; }
+    else if (season.id === 'summer') { meadow = '#87c95c'; meadowDark = '#74b54a'; }
+
+    ctx.fillStyle = meadowDark;
+    ctx.fillRect(0, 0, this.viewW, this.viewH);
+
+    ctx.save();
+    ctx.scale(this.zoom, this.zoom);
+    ctx.translate(-Math.round(this.camX), -Math.round(this.camY));
+    ctx.imageSmoothingEnabled = false;
+
+    // 1. Valley meadow floor
+    ctx.fillStyle = meadow;
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+    // Subtle grass texture patches
+    ctx.fillStyle = meadowDark;
+    for (const t of GRASS_TUFTS) {
+      ctx.fillRect(t.x, t.y, 12, 4);
+      if (t.variant === 0) ctx.fillRect(t.x + 4, t.y - 3, 4, 3);
+      if (t.variant === 1) {
+        ctx.fillStyle = season.id === 'winter' ? '#ffffff' : '#ffe66d';
+        ctx.fillRect(t.x + 2, t.y - 2, 3, 3);
+        ctx.fillStyle = meadowDark;
+      }
+    }
+
+    // 2. Cozy dirt pathways connecting zones
+    this.drawDirtPaths(ctx);
+
+    // 3. Pasture ground & fences
+    this.drawPastureGround(ctx);
+
+    // 4. Field plowed border & fences
+    this.drawFieldBorder(ctx);
+
+    // 5. Pond water (locked = shallow spring meadow, unlocked = full pond + pier)
+    this.drawPondWater(ctx);
+
+    // 6. Plots (soil + crops/weeds)
+    this.drawPlots(ctx);
+
+    // 7. Y-Sorted World Entities (trees, buildings, crate, animals, workers, guard, visitors, drops)
+    const renderList = [];
+
+    // Border trees
+    const treeFrame = this.time * (this.isRaining ? 3.8 : 2.2);
+    for (let i = 0; i < BORDER_TREES.length; i++) {
+      const tr = BORDER_TREES[i];
+      renderList.push({
+        y: tr.y,
+        draw: () => {
+          ctx.fillStyle = 'rgba(0,0,0,0.16)';
+          ctx.beginPath();
+          ctx.ellipse(tr.x, tr.y - 2, 22, 8, 0, 0, Math.PI * 2);
+          ctx.fill();
+          drawStripFrame(ctx, assets.get(tr.type), treeFrame + i * 0.7, 4, tr.x, tr.y + 4, tr.scale, i % 2 === 1);
+        }
+      });
+    }
+
+    // Mushrooms
+    for (let i = 0; i < DECOR_MUSHROOMS.length; i++) {
+      const m = DECOR_MUSHROOMS[i];
+      renderList.push({
+        y: m.y,
+        draw: () => drawStripFrame(ctx, assets.get(m.key), this.time * 2.4 + i, 4, m.x, m.y + 4, 1.7, false)
+      });
+    }
+
+    // Cottage
+    if (this.state.upgrades.cottage) {
+      renderList.push({
+        y: ZONES.cottage.y + 10,
+        draw: () => this.drawCottage(ctx, ZONES.cottage.x, ZONES.cottage.y, night, season)
+      });
+    }
+
+    // Windmill
+    if (this.state.upgrades.windmill) {
+      renderList.push({
+        y: ZONES.windmill.y + 10,
+        draw: () => this.drawWindmill(ctx, ZONES.windmill.x, ZONES.windmill.y, season)
+      });
+    }
+
+    // Campfire
+    renderList.push({
+      y: ZONES.campfire.y,
+      draw: () => this.drawCampfire(ctx, ZONES.campfire.x, ZONES.campfire.y, night, season)
+    });
+
+    // Shipping Crate
+    renderList.push({
+      y: ZONES.crate.y,
+      draw: () => this.drawCrate(ctx, ZONES.crate.x, ZONES.crate.y)
+    });
+
+    // Pond ducks & fisher
+    if (this.state.upgrades.pond) {
+      for (const d of this.ducks) {
+        renderList.push({
+          y: d.y,
+          draw: () => drawStripFrame(ctx, assets.get('animal_duck'), d.animTime * 5, 4, d.x, d.y + 4, 1.85, !d.facingLeft)
+        });
+      }
+      renderList.push({
+        y: ZONES.pier.y + 2,
+        draw: () => this.drawFisher(ctx, ZONES.pier.x - 10, ZONES.pier.y)
+      });
+    }
+
+    // Animals
+    for (const a of this.animals) {
+      renderList.push({
+        y: a.y,
+        draw: () => {
+          const img = assets.get(`animal_${a.type}`);
+          const frame = a.targetX !== null ? a.animTime * 6 : a.animTime * 2.2;
+          drawStripFrame(ctx, img, frame, a.def.frames, a.x, a.y + 6, 1.7, !a.facingLeft);
+          if (a.loveTimer > 0) {
+            const love = assets.get('expr_love');
+            if (love) ctx.drawImage(love, Math.round(a.x - love.width), Math.round(a.y - 42 - (1.4 - a.loveTimer) * 8), love.width * 2, love.height * 2);
+          }
+        }
+      });
+    }
+
+    // Workers
+    for (const w of this.workers) {
+      renderList.push({
+        y: w.y,
+        draw: () => this.drawHuman(ctx, w.x, w.y, w.anim, w.animTime, w.hair, w.facingLeft, 2.0, w.carryingCrop, w.expression)
+      });
+    }
+
+    // Guard
+    if ((this.state.upgrades.guard || 0) > 0) {
+      renderList.push({
+        y: this.guard.y,
+        draw: () => this.drawHuman(ctx, this.guard.x, this.guard.y, this.guard.anim, this.guard.animTime, 'spikeyhair', this.guard.facingLeft, 2.05, null, null)
+      });
+    }
+
+    // Visitors
+    for (const v of this.visitors) {
+      renderList.push({
+        y: v.y,
+        draw: () => this.drawVisitor(ctx, v)
+      });
+    }
+
+    // Drops
+    for (const d of this.drops) {
+      renderList.push({
+        y: d.floorY + 2,
+        draw: () => this.drawDrop(ctx, d)
+      });
+    }
+
+    renderList.sort((a, b) => a.y - b.y);
+    for (const item of renderList) item.draw();
+
+    // 8. Flying Birds, Weather VFX, Particles, Floating Texts
+    const birdImg = assets.get('animal_bird');
+    for (const b of this.birds) {
+      drawStripFrame(ctx, birdImg, b.animTime * 8, 4, b.x, b.y, 1.8, b.vx > 0);
+    }
+
+    this.drawWeatherVfx(ctx);
+    this.drawParticles(ctx);
+    this.drawFloatingTexts(ctx);
+
+    ctx.restore();
+
+    // 9. Atmospheric Day/Sunset/Night tint overlay (soft & cozy)
+    if (night > 0.05) {
+      ctx.fillStyle = night > 0.55
+        ? `rgba(18, 28, 62, ${(night - 0.35) * 0.42})`
+        : `rgba(218, 120, 56, ${night * 0.22})`;
+      ctx.fillRect(0, 0, this.viewW, this.viewH);
+    }
+  }
+
+  drawDirtPaths(ctx) {
+    ctx.strokeStyle = '#d8b47c';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 34;
+    ctx.beginPath();
+    // Main horizontal village road
+    ctx.moveTo(150, 275);
+    ctx.lineTo(730, 275);
+    // Branch down to pasture
+    ctx.moveTo(240, 275);
+    ctx.lineTo(240, 445);
+    // Branch down to crop field & south gate
+    ctx.moveTo(475, 275);
+    ctx.lineTo(475, 690);
+    // Branch to pond pier
+    ctx.moveTo(645, 422);
+    ctx.lineTo(735, 422);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#e6c896';
+    ctx.lineWidth = 22;
+    ctx.stroke();
+  }
+
+  drawPastureGround(ctx) {
+    const p = ZONES.pasture;
+    ctx.fillStyle = 'rgba(104, 174, 82, 0.55)';
+    ctx.beginPath();
+    ctx.roundRect(p.x, p.y, p.w, p.h, 14);
+    ctx.fill();
+
+    // Wooden pasture fence
+    ctx.strokeStyle = '#8b5e34';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(p.x, p.y, p.w, p.h);
+    ctx.fillStyle = '#6b4322';
+    for (let x = p.x; x <= p.x + p.w; x += 40) {
+      ctx.fillRect(x - 3, p.y - 6, 6, 12);
+      ctx.fillRect(x - 3, p.y + p.h - 6, 6, 12);
+    }
+    for (let y = p.y; y <= p.y + p.h; y += 41) {
+      ctx.fillRect(p.x - 3, y - 6, 6, 12);
+      ctx.fillRect(p.x + p.w - 3, y - 6, 6, 12);
+    }
+  }
+
+  drawFieldBorder(ctx) {
+    const f = ZONES.fieldOrigin;
+    const fx = f.x - 42;
+    const fy = f.y - 36;
+    const fw = f.cols * f.spacingX + 16;
+    const fh = 4 * f.spacingY + 14;
+    ctx.fillStyle = 'rgba(164, 122, 74, 0.25)';
+    ctx.beginPath();
+    ctx.roundRect(fx, fy, fw, fh, 14);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(139, 94, 52, 0.55)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.strokeRect(fx, fy, fw, fh);
+    ctx.setLineDash([]);
+  }
+
+  drawPondWater(ctx) {
+    const pond = ZONES.pond;
+    if (!this.state.upgrades.pond) {
+      // Locked pond hint: small clear spring puddle
+      ctx.fillStyle = 'rgba(90, 175, 215, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(pond.x, pond.y, 46, 30, 0, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    // Sandy bank
+    ctx.fillStyle = '#e5cb9a';
+    ctx.beginPath();
+    ctx.ellipse(pond.x, pond.y, pond.rx + 12, pond.ry + 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Deep water
+    ctx.fillStyle = '#368fc0';
+    ctx.beginPath();
+    ctx.ellipse(pond.x, pond.y, pond.rx, pond.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bright inner water
+    ctx.fillStyle = '#5bbce6';
+    ctx.beginPath();
+    ctx.ellipse(pond.x, pond.y - 3, pond.rx - 14, pond.ry - 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Animated water ripples
+    ctx.fillStyle = 'rgba(255,255,255,0.42)';
+    const sx1 = pond.x - 24 + Math.sin(this.time * 2.1) * 10;
+    const sx2 = pond.x + 28 + Math.cos(this.time * 1.8) * 10;
+    ctx.fillRect(Math.round(sx1), pond.y - 18, 22, 3);
+    ctx.fillRect(Math.round(sx2), pond.y + 24, 18, 3);
+
+    // Wooden fishing pier
+    ctx.fillStyle = '#7b502a';
+    ctx.fillRect(ZONES.pier.x - 28, ZONES.pier.y - 14, 56, 28);
+    ctx.fillStyle = '#b48050';
+    for (let px = ZONES.pier.x - 26; px < ZONES.pier.x + 24; px += 10) {
+      ctx.fillRect(px, ZONES.pier.y - 12, 8, 24);
+    }
+  }
+
+  drawPlots(ctx) {
+    const soilDry = assets.get('soil_dry');
+    const soilWet = assets.get('soil_wet');
+    const glint = assets.get('glint');
+
+    for (const p of this.plots) {
+      const soilImg = p.watered ? soilWet : soilDry;
+      if (soilImg) {
+        const sw = soilImg.width * 2.8;
+        const sh = soilImg.height * 2.8;
+        ctx.drawImage(soilImg, Math.round(p.x - sw / 2), Math.round(p.y - sh / 2), sw, sh);
+      }
+
+      if (p.state === 'weed') {
+        ctx.fillStyle = '#2d6a4f';
+        ctx.fillRect(Math.round(p.x - 9), Math.round(p.y - 10), 4, 10);
+        ctx.fillRect(Math.round(p.x - 2), Math.round(p.y - 14), 4, 14);
+        ctx.fillRect(Math.round(p.x + 4), Math.round(p.y - 9), 4, 9);
+        ctx.fillStyle = '#52b788';
+        ctx.fillRect(Math.round(p.x - 6), Math.round(p.y - 12), 3, 6);
+        continue;
+      }
+
+      if (p.state === 'growing' || p.state === 'ready') {
+        const stage = p.state === 'ready' ? 4 : Math.min(3, Math.floor(p.progress * 4));
+        const cropImg = assets.get(`crop_${p.cropId}_${stage}`);
+        if (p.isGolden) {
+          const glow = ctx.createRadialGradient(p.x, p.y - 6, 2, p.x, p.y - 6, 22);
+          glow.addColorStop(0, 'rgba(255, 232, 102, 0.6)');
+          glow.addColorStop(1, 'rgba(255, 232, 102, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y - 6, 22, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (cropImg) {
+          const scale = 2.5;
+          const cw = cropImg.width * scale;
+          const ch = cropImg.height * scale;
+          const sway = p.state === 'ready' ? Math.sin(this.time * 4 + p.id) * 1.5 : 0;
+          ctx.drawImage(cropImg, Math.round(p.x - cw / 2 + sway), Math.round(p.y - ch + 8), Math.round(cw), Math.round(ch));
+        }
+        if ((p.state === 'ready' || p.isGolden) && glint) {
+          drawStripFrame(ctx, glint, this.time * 6 + p.id, 6, p.x + 10, p.y - 14, 2.2, false);
+        } else if (p.state === 'growing') {
+          const bw = 30;
+          ctx.fillStyle = 'rgba(20, 20, 20, 0.45)';
+          ctx.fillRect(Math.round(p.x - bw / 2), Math.round(p.y + 14), bw, 4);
+          ctx.fillStyle = p.isGolden ? '#ffe066' : p.watered ? '#6ee787' : '#e9c46a';
+          ctx.fillRect(Math.round(p.x - bw / 2), Math.round(p.y + 14), Math.round(bw * p.progress), 4);
+        }
+      }
+    }
+  }
+
+  drawCottage(ctx, cx, cy, night, season) {
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 6, 36, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Chimney + smoke
+    ctx.fillStyle = '#8b6f5c';
+    ctx.fillRect(cx + 14, cy - 64, 9, 20);
+    drawStripFrame(ctx, assets.get('smoke'), this.time * 9, 30, cx + 19, cy - 60, 1.4, false);
+
+    // House walls
+    ctx.fillStyle = '#ecd7b0';
+    ctx.fillRect(cx - 28, cy - 42, 56, 44);
+    ctx.fillStyle = '#c8a878';
+    ctx.fillRect(cx - 28, cy - 42, 7, 44);
+    ctx.fillStyle = '#7b4f2e';
+    ctx.fillRect(cx - 7, cy - 20, 14, 22);
+    ctx.fillStyle = night > 0.35 ? '#ffd166' : '#7ec8e3';
+    ctx.fillRect(cx + 11, cy - 30, 10, 10);
+    ctx.strokeStyle = '#6b4322';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(cx + 11, cy - 30, 10, 10);
+
+    if (night > 0.35) {
+      const grad = ctx.createRadialGradient(cx + 16, cy - 25, 2, cx + 16, cy - 25, 28);
+      grad.addColorStop(0, `rgba(255, 209, 102, ${0.48 * night})`);
+      grad.addColorStop(1, 'rgba(255, 209, 102, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx + 16, cy - 25, 28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#c44d3c';
+    ctx.beginPath();
+    ctx.moveTo(cx - 34, cy - 40);
+    ctx.lineTo(cx, cy - 64);
+    ctx.lineTo(cx + 34, cy - 40);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  drawWindmill(ctx, mx, my, season) {
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(mx, my + 6, 24, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#d9c5a0';
+    ctx.fillRect(mx - 15, my - 60, 30, 62);
+    ctx.fillStyle = '#b99d73';
+    ctx.fillRect(mx - 15, my - 60, 6, 62);
+    ctx.fillStyle = '#7b5539';
+    ctx.fillRect(mx - 6, my - 20, 12, 22);
+    ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#c44d3c';
+    ctx.beginPath();
+    ctx.moveTo(mx - 20, my - 58);
+    ctx.lineTo(mx, my - 76);
+    ctx.lineTo(mx + 20, my - 58);
+    ctx.closePath();
+    ctx.fill();
+
+    drawStripFrame(ctx, assets.get('windmill'), this.time * (this.isRaining ? 9 : 6), 9, mx, my - 12, 1.0, false);
+  }
+
+  drawCampfire(ctx, fx, fy, night, season) {
+    if (night > 0.2 || season.id === 'winter') {
+      const strength = Math.max(night, season.id === 'winter' ? 0.5 : 0);
+      const glow = ctx.createRadialGradient(fx, fy - 6, 4, fx, fy - 6, 48);
+      glow.addColorStop(0, `rgba(255, 165, 60, ${0.5 * strength})`);
+      glow.addColorStop(1, 'rgba(255, 165, 60, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(fx, fy - 6, 48, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    drawStripFrame(ctx, assets.get('fire'), this.time * 7, 4, fx, fy + 4, 2.2, false);
+  }
+
+  drawCrate(ctx, x, y) {
+    const base = assets.get('crate_base');
+    const top = assets.get('crate_top');
+    const s = 2.25;
+    if (base) ctx.drawImage(base, Math.round(x - (base.width * s) / 2), Math.round(y - base.height * s + 6), base.width * s, base.height * s);
+    if (top) ctx.drawImage(top, Math.round(x - (top.width * s) / 2), Math.round(y - top.height * s - 10), top.width * s, top.height * s);
+  }
+
+  drawFisher(ctx, fx, fy) {
+    const f = this.fisher;
+    const cfg = HUMAN_ANIMS[f.anim] || HUMAN_ANIMS.waiting;
+    const frame = f.animTime * cfg.fps;
+    drawStripFrame(ctx, assets.get(`human_base_${f.anim}`), frame, cfg.frames, fx, fy + 34, 1.95, false);
+    drawStripFrame(ctx, assets.get(`human_mophair_${f.anim}`), frame, cfg.frames, fx, fy + 34, 1.95, false);
+    drawStripFrame(ctx, assets.get(`human_tools_${f.anim}`), frame, cfg.frames, fx, fy + 34, 1.95, false);
+    if (f.biteBonusWindow) {
+      const alert = assets.get('expr_alerted');
+      if (alert) {
+        const bob = Math.sin(this.time * 14) * 2.5;
+        ctx.drawImage(alert, Math.round(fx - alert.width), Math.round(fy - 50 + bob), alert.width * 2, alert.height * 2);
+      }
+    }
+  }
+
+  drawHuman(ctx, x, y, anim, animTime, hair, facingLeft, scale, carryingCrop, expression) {
+    const cfg = HUMAN_ANIMS[anim] || HUMAN_ANIMS.idle;
+    const frame = animTime * cfg.fps;
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 2, 10, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const drawY = y + 36;
+    drawStripFrame(ctx, assets.get(`human_base_${anim}`), frame, cfg.frames, x, drawY, scale, facingLeft);
+    drawStripFrame(ctx, assets.get(`human_${hair}_${anim}`), frame, cfg.frames, x, drawY, scale, facingLeft);
+    drawStripFrame(ctx, assets.get(`human_tools_${anim}`), frame, cfg.frames, x, drawY, scale, facingLeft);
+
+    if (carryingCrop) {
+      const icon = assets.get(`crop_${carryingCrop}_5`);
+      if (icon) {
+        const s = 1.9;
+        ctx.drawImage(icon, Math.round(x - (icon.width * s) / 2), Math.round(y - 46 + Math.sin(this.time * 10) * 1.5), Math.round(icon.width * s), Math.round(icon.height * s));
+      }
+    }
+    if (expression) {
+      const exprImg = assets.get(expression);
+      if (exprImg) ctx.drawImage(exprImg, Math.round(x - exprImg.width), Math.round(y - 52), exprImg.width * 2, exprImg.height * 2);
+    }
+  }
+
+  drawVisitor(ctx, v) {
+    const animSet = v.kind === 'skeleton' ? SKELETON_ANIMS : GOBLIN_ANIMS;
+    const cfg = animSet[v.anim] || animSet.walk;
+    const img = assets.get(`${v.kind}_${v.anim}`);
+    if (v.isBoss) {
+      const aura = ctx.createRadialGradient(v.x, v.y - 14, 4, v.x, v.y - 14, 32);
+      aura.addColorStop(0, 'rgba(199, 125, 255, 0.5)');
+      aura.addColorStop(1, 'rgba(199, 125, 255, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(v.x, v.y - 14, 32, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    drawStripFrame(ctx, img, v.animTime * cfg.fps, cfg.frames, v.x, v.y + (v.isBoss ? 46 : 36), v.scale, v.facingLeft);
+    if (v.state !== 'flee') {
+      const bw = v.isBoss ? 46 : 30;
+      const bh = v.isBoss ? 6 : 4;
+      const barY = v.y - (v.isBoss ? 56 : 42);
+      ctx.fillStyle = 'rgba(20,12,12,0.8)';
+      ctx.fillRect(Math.round(v.x - bw / 2 - 1), Math.round(barY - 1), bw + 2, bh + 2);
+      ctx.fillStyle = v.isBoss ? '#c77dff' : '#ef476f';
+      ctx.fillRect(Math.round(v.x - bw / 2), Math.round(barY), Math.round(bw * (v.hp / v.maxHp)), bh);
+    }
+  }
+
+  drawDrop(ctx, d) {
+    const img = assets.get(d.spriteKey);
+    if (!img) return;
+    const bob = Math.sin(this.time * 5 + d.bobOffset) * 2.5;
+    const s = 2.2;
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath();
+    ctx.ellipse(d.x, d.floorY + 2, 9, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.drawImage(img, Math.round(d.x - (img.width * s) / 2), Math.round(d.y - img.height * s + bob), img.width * s, img.height * s);
+  }
+
+  drawWeatherVfx(ctx) {
+    if (this.raindrops.length > 0) {
+      ctx.strokeStyle = 'rgba(165, 224, 255, 0.58)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (const r of this.raindrops) {
+        ctx.moveTo(r.x, r.y);
+        ctx.lineTo(r.x - 2.5, r.y + r.len);
+      }
+      ctx.stroke();
+    }
+    if (this.snowflakes.length > 0) {
+      ctx.fillStyle = 'rgba(245, 250, 255, 0.85)';
+      for (const s of this.snowflakes) {
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (this.fireflies.length > 0) {
+      for (const f of this.fireflies) {
+        const pulse = 0.45 + 0.55 * Math.sin(this.time * 5 + f.phase);
+        ctx.fillStyle = `rgba(255, 243, 130, ${pulse})`;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  drawParticles(ctx) {
+    for (const p of this.particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), Math.round(p.size), Math.round(p.size));
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  drawFloatingTexts(ctx) {
+    ctx.font = 'bold 13px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    for (const t of this.floatingTexts) {
+      ctx.globalAlpha = Math.max(0, t.life / t.maxLife);
+      ctx.fillStyle = 'rgba(20, 14, 8, 0.88)';
+      ctx.fillText(t.text, Math.round(t.x) + 1, Math.round(t.y) + 1);
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.text, Math.round(t.x), Math.round(t.y));
+    }
+    ctx.globalAlpha = 1;
+  }
+}

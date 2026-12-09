@@ -8,17 +8,19 @@ import {
 import { audio } from './audio.js';
 import {
   DIFFICULTIES,
-  FarmGame,
+  MobileFarmGame,
   UPGRADE_DEFS,
   getAnimalCost,
   getHelperCost,
   getPlotCost,
   getUpgradeCost
-} from './game.js';
+} from './mobileGame.js';
 import { loadGameState, saveGameState } from './storage.js';
 
 const stageEl = document.getElementById('stage');
 const canvas = document.getElementById('game-canvas');
+const sheetEl = document.getElementById('sheet');
+const sheetTitleEl = document.getElementById('sheet-title');
 const panelContentEl = document.getElementById('panel-content');
 const panHintEl = document.getElementById('pan-hint');
 const toastEl = document.getElementById('toast');
@@ -34,9 +36,20 @@ const questDotEl = document.getElementById('quest-dot');
 const btnWeather = document.getElementById('btn-weather');
 const btnGoblin = document.getElementById('btn-goblin');
 const btnMute = document.getElementById('btn-mute');
+const btnZoomIn = document.getElementById('btn-zoom-in');
+const btnZoomOut = document.getElementById('btn-zoom-out');
+const btnCenter = document.getElementById('btn-center');
+const btnCloseSheet = document.getElementById('btn-close-sheet');
+
+const TAB_TITLES = {
+  crops: '🌱 Sementes & Mercado',
+  upgrades: '⚒️ Melhorias & Construções',
+  farm: '🏡 Canteiros, Ajudantes & Animais',
+  quests: '📋 Pedidos, Foco & Prestígio'
+};
 
 let game = null;
-let activeTab = 'crops';
+let openTab = null;
 let toastTimer = null;
 let prestigeConfirmArmed = false;
 
@@ -94,16 +107,28 @@ function updateHud() {
   btnMute.textContent = s.settings.muted ? '🔇' : '🔊';
   btnMute.classList.toggle('active', !s.settings.muted);
 
-  renderPanel();
+  if (openTab) renderPanel();
+}
+
+function setOpenTab(tab) {
+  openTab = openTab === tab ? null : tab;
+  sheetEl.classList.toggle('hidden', !openTab);
+  document.querySelectorAll('.dock-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === openTab);
+  });
+  if (openTab) {
+    sheetTitleEl.textContent = TAB_TITLES[openTab] || '';
+    renderPanel();
+  }
 }
 
 function renderPanel() {
-  if (!game) return;
+  if (!game || !openTab) return;
   const s = game.state;
   const pCount = s.prestigeCount || 0;
   panelContentEl.innerHTML = '';
 
-  if (activeTab === 'crops') {
+  if (openTab === 'crops') {
     const mixCard = document.createElement('div');
     mixCard.className = `card full-span${s.mixMode ? ' selected' : ''}`;
     mixCard.innerHTML = `
@@ -167,7 +192,7 @@ function renderPanel() {
     return;
   }
 
-  if (activeTab === 'upgrades') {
+  if (openTab === 'upgrades') {
     const iconMap = {
       growthSpeed: getUiIconPath('water.png'),
       harvestValue: getUiIconPath('basket.png'),
@@ -205,7 +230,7 @@ function renderPanel() {
     return;
   }
 
-  if (activeTab === 'farm') {
+  if (openTab === 'farm') {
     const maxPlots = game.getMaxPlotsForWidth();
     const plotCost = getPlotCost(s.plotCount, pCount);
     const plotCard = document.createElement('div');
@@ -214,7 +239,7 @@ function renderPanel() {
       <img class="card-icon" src="${getUiIconPath('shovel.png')}" alt="" />
       <div class="card-info">
         <div class="card-title">Canteiro (${s.plotCount}/${maxPlots})</div>
-        <div class="card-sub">Expande a plantação</div>
+        <div class="card-sub">Expande a horta 4×4</div>
       </div>
     `;
     const plotBtn = document.createElement('button');
@@ -235,7 +260,7 @@ function renderPanel() {
       <img class="card-icon" src="${getUiIconPath('playercount.png')}" alt="" />
       <div class="card-info">
         <div class="card-title">Ajudante (${s.helperCount}/${maxHelpers})</div>
-        <div class="card-sub">Planta, rega e colhe por você</div>
+        <div class="card-sub">Caminha pela horta cuidando de tudo</div>
       </div>
     `;
     const helperBtn = document.createElement('button');
@@ -257,7 +282,7 @@ function renderPanel() {
         <img class="card-icon" src="Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/${def.dropSprite}" alt="${def.name}" />
         <div class="card-info">
           <div class="card-title">${def.name} (${owned}/4)</div>
-          <div class="card-sub">Drops de ~${Math.round(def.dropValue * game.getValueMultiplier())}g</div>
+          <div class="card-sub">Vive no pasto • ~${Math.round(def.dropValue * game.getValueMultiplier())}g</div>
         </div>
       `;
       const btn = document.createElement('button');
@@ -273,7 +298,7 @@ function renderPanel() {
     return;
   }
 
-  if (activeTab === 'quests') {
+  if (openTab === 'quests') {
     const q = s.quest;
     if (q) {
       const pct = Math.min(100, Math.round((q.progress / q.target) * 100));
@@ -299,7 +324,6 @@ function renderPanel() {
       panelContentEl.appendChild(qCard);
     }
 
-    // Pomodoro
     const pCard = document.createElement('div');
     pCard.className = `card full-span${game.pomodoro.active ? ' selected' : ''}`;
     pCard.innerHTML = `
@@ -319,27 +343,20 @@ function renderPanel() {
       const stopBtn = document.createElement('button');
       stopBtn.className = 'buy-btn secondary';
       stopBtn.textContent = 'Parar';
-      stopBtn.addEventListener('click', () => {
-        game.stopPomodoro();
-        renderPanel();
-      });
+      stopBtn.addEventListener('click', () => { game.stopPomodoro(); renderPanel(); });
       pomoBtns.appendChild(stopBtn);
     } else {
       for (const mins of [5, 15, 25]) {
         const b = document.createElement('button');
         b.className = 'buy-btn';
         b.textContent = `${mins}m`;
-        b.addEventListener('click', () => {
-          game.startPomodoro(mins);
-          renderPanel();
-        });
+        b.addEventListener('click', () => { game.startPomodoro(mins); renderPanel(); });
         pomoBtns.appendChild(b);
       }
     }
     pCard.appendChild(pomoBtns);
     panelContentEl.appendChild(pCard);
 
-    // Dificuldade
     const curDiff = game.getDifficulty();
     const diffCard = document.createElement('div');
     diffCard.className = 'card full-span';
@@ -368,7 +385,6 @@ function renderPanel() {
     diffCard.appendChild(diffBtns);
     panelContentEl.appendChild(diffCard);
 
-    // Prestígio
     const starsGain = game.getPrestigeStarsPreview();
     const canP = game.canPrestige();
     const curStars = s.prestigeStars || 0;
@@ -397,7 +413,7 @@ function renderPanel() {
         setTimeout(() => {
           if (prestigeConfirmArmed) {
             prestigeConfirmArmed = false;
-            if (activeTab === 'quests') renderPanel();
+            if (openTab === 'quests') renderPanel();
           }
         }, 4000);
       } else {
@@ -413,55 +429,95 @@ function renderPanel() {
   }
 }
 
-// Controles de toque + pan na fazenda
-let pointerActive = false;
-let pointerStartX = 0;
-let pointerLastX = 0;
-let didPan = false;
+// --- Pan 2D livre + Pinch-to-zoom + Tap no mapa ---
+const activePointers = new Map();
+let startX = 0;
+let startY = 0;
+let lastX = 0;
+let lastY = 0;
+let didMove = false;
+let lastPinchDist = null;
 
 stageEl.addEventListener('pointerdown', (e) => {
   if (!game) return;
-  pointerActive = true;
-  pointerStartX = e.clientX;
-  pointerLastX = e.clientX;
-  didPan = false;
   stageEl.setPointerCapture(e.pointerId);
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (activePointers.size === 1) {
+    startX = lastX = e.clientX;
+    startY = lastY = e.clientY;
+    didMove = false;
+    lastPinchDist = null;
+  } else if (activePointers.size === 2) {
+    didMove = true;
+    const pts = [...activePointers.values()];
+    lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+  }
 });
 
 stageEl.addEventListener('pointermove', (e) => {
-  if (!pointerActive || !game) return;
-  const dx = pointerLastX - e.clientX;
-  pointerLastX = e.clientX;
-  if (Math.abs(e.clientX - pointerStartX) > 8) {
-    didPan = true;
+  if (!game || !activePointers.has(e.pointerId)) return;
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (activePointers.size === 2) {
+    const pts = [...activePointers.values()];
+    const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    const midX = (pts[0].x + pts[1].x) / 2;
+    const midY = (pts[0].y + pts[1].y) / 2;
+    if (lastPinchDist) {
+      game.setZoom(game.zoom * (dist / lastPinchDist), midX, midY);
+    }
+    lastPinchDist = dist;
+    panHintEl.classList.add('fade');
+    return;
+  }
+
+  const dx = lastX - e.clientX;
+  const dy = lastY - e.clientY;
+  lastX = e.clientX;
+  lastY = e.clientY;
+  if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) {
+    didMove = true;
     panHintEl.classList.add('fade');
   }
-  if (didPan) {
-    game.panCamera(dx);
+  if (didMove) {
+    game.panCamera(dx, dy);
   }
 });
 
-stageEl.addEventListener('pointerup', (e) => {
-  if (!pointerActive || !game) return;
-  pointerActive = false;
-  if (!didPan) {
+function handlePointerEnd(e) {
+  if (!activePointers.has(e.pointerId)) return;
+  const wasSingle = activePointers.size === 1;
+  activePointers.delete(e.pointerId);
+  lastPinchDist = null;
+  if (wasSingle && !didMove && game) {
+    if (openTab) {
+      setOpenTab(null);
+      return;
+    }
     const rect = canvas.getBoundingClientRect();
-    game.handleClick(e.clientX - rect.left, e.clientY - rect.top);
+    game.handleTap(e.clientX - rect.left, e.clientY - rect.top);
   }
-});
+}
 
-stageEl.addEventListener('pointercancel', () => {
-  pointerActive = false;
-});
+stageEl.addEventListener('pointerup', handlePointerEnd);
+stageEl.addEventListener('pointercancel', handlePointerEnd);
 
-// Abas e botões superiores
-document.querySelectorAll('.tab-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    activeTab = btn.dataset.tab;
-    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
-    renderPanel();
-  });
+// Mouse wheel zoom para quem testar no navegador do PC
+stageEl.addEventListener('wheel', (e) => {
+  if (!game) return;
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.1 : 0.9;
+  game.setZoom(game.zoom * factor, e.clientX, e.clientY);
+}, { passive: false });
+
+// Controles da UI
+document.querySelectorAll('.dock-btn').forEach((btn) => {
+  btn.addEventListener('click', () => setOpenTab(btn.dataset.tab));
 });
+btnCloseSheet.addEventListener('click', () => setOpenTab(null));
+btnZoomIn.addEventListener('click', () => game && game.setZoom(game.zoom + 0.18));
+btnZoomOut.addEventListener('click', () => game && game.setZoom(game.zoom - 0.18));
+btnCenter.addEventListener('click', () => game && game.centerCamera());
 
 btnWeather.addEventListener('click', () => {
   if (!game) return;
@@ -484,21 +540,15 @@ btnMute.addEventListener('click', () => {
   updateHud();
 });
 
-window.addEventListener('resize', () => {
-  if (game) game.resize();
-});
+window.addEventListener('resize', () => game && game.resize());
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden' && game) {
-    saveGameState(game.state);
-  }
+  if (document.visibilityState === 'hidden' && game) saveGameState(game.state);
 });
-
 window.addEventListener('pagehide', () => {
   if (game) saveGameState(game.state);
 });
 
-// Registra Service Worker para instalação PWA / offline
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -509,21 +559,15 @@ async function bootstrap() {
   const [state] = await Promise.all([loadGameState(), assets.loadAll()]);
   audio.setMuted(state.settings.muted);
 
-  game = new FarmGame(
-    canvas,
-    state,
-    {
-      onStateChange: () => updateHud(),
-      onToast: (msg) => showToast(msg),
-      onLayoutExpand: () => game && game.clampCamera()
-    },
-    { mobileMode: true }
-  );
+  game = new MobileFarmGame(canvas, state, {
+    onStateChange: () => updateHud(),
+    onToast: (msg) => showToast(msg)
+  });
 
   const offline = game.applyOfflineProgress();
   if (offline) {
     const mins = Math.max(1, Math.round(offline.elapsedSec / 60));
-    showToast(`Bem-vindo de volta! (${mins} min offline: +${offline.goldGained}g)`, 4500);
+    showToast(`Bem-vindo de volta! (${mins}m offline: +${offline.goldGained}g)`, 4500);
   }
 
   updateHud();
@@ -531,7 +575,7 @@ async function bootstrap() {
   setInterval(() => {
     if (game && game.pomodoro.active) {
       updatePomodoroBadge();
-      if (activeTab === 'quests') renderPanel();
+      if (openTab === 'quests') renderPanel();
     }
   }, 1000);
 

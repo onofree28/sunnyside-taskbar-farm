@@ -3,62 +3,73 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#8c5c34" />
+  <meta name="theme-color" content="#6ab052" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Sunnyside Farm" />
-  <title>Sunnyside Farm Mobile</title>
+  <title>Sunnyside Farm</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" href="build/icon.png" />
   <link rel="apple-touch-icon" href="build/icon.png" />
   <link rel="stylesheet" href="mobile.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Barra superior compacta -->
-    <header class="topbar">
-      <div class="top-left">
-        <span id="stat-season" class="season-pill">🌸</span>
-        <span id="stat-prestige" class="prestige-pill hidden"></span>
-        <div class="gold-pill">
-          <span class="coin-dot"></span>
-          <span id="stat-gold">0</span>g
-        </div>
-        <div class="lvl-pill">
-          <span>Lv.<strong id="stat-level">1</strong></span>
-          <span class="xp-bar"><span id="stat-xp-fill"></span></span>
-        </div>
-        <span id="pomo-pill" class="pomo-pill hidden"></span>
-      </div>
-      <div class="top-actions">
-        <button id="btn-weather" class="icon-btn active" aria-label="Clima">🌦️</button>
-        <button id="btn-goblin" class="icon-btn active" aria-label="Visitantes">👺</button>
-        <button id="btn-mute" class="icon-btn active" aria-label="Som">🔊</button>
-      </div>
-    </header>
-
-    <!-- Área principal: Fazenda + Painel -->
-    <main class="main-layout">
-      <section id="stage" class="stage">
-        <canvas id="game-canvas"></canvas>
-        <div id="pan-hint" class="pan-hint">↔ Arraste para explorar a fazenda</div>
-        <div id="toast" class="toast hidden"></div>
-      </section>
-
-      <section class="panel">
-        <nav class="tabs">
-          <button class="tab-btn active" data-tab="crops">Sementes</button>
-          <button class="tab-btn" data-tab="upgrades">Melhorias</button>
-          <button class="tab-btn" data-tab="farm">Fazenda</button>
-          <button class="tab-btn" data-tab="quests">
-            Pedidos
-            <span id="quest-dot" class="quest-dot hidden"></span>
-          </button>
-        </nav>
-        <div id="panel-content" class="panel-content"></div>
-      </section>
-    </main>
+  <!-- Mapa 2D em tela cheia -->
+  <div id="stage" class="stage">
+    <canvas id="game-canvas"></canvas>
   </div>
+
+  <!-- HUD superior flutuante -->
+  <header class="topbar">
+    <div class="top-left">
+      <span id="stat-season" class="pill-chip">🌸</span>
+      <span id="stat-prestige" class="prestige-pill hidden"></span>
+      <div class="pill-chip gold-chip">
+        <span class="coin-dot"></span>
+        <span id="stat-gold">0</span>g
+      </div>
+      <div class="pill-chip lvl-chip">
+        <span>Lv.<strong id="stat-level">1</strong></span>
+        <span class="xp-bar"><span id="stat-xp-fill"></span></span>
+      </div>
+      <span id="pomo-pill" class="pomo-pill hidden"></span>
+    </div>
+    <div class="top-actions">
+      <button id="btn-weather" class="icon-btn active" aria-label="Clima">🌦️</button>
+      <button id="btn-goblin" class="icon-btn active" aria-label="Visitantes">👺</button>
+      <button id="btn-mute" class="icon-btn active" aria-label="Som">🔊</button>
+    </div>
+  </header>
+
+  <!-- Controles discretos de câmera no canto direito -->
+  <div class="cam-controls">
+    <button id="btn-zoom-in" class="cam-btn" aria-label="Aproximar">+</button>
+    <button id="btn-zoom-out" class="cam-btn" aria-label="Afastar">−</button>
+    <button id="btn-center" class="cam-btn" aria-label="Centralizar fazenda">🎯</button>
+  </div>
+
+  <div id="pan-hint" class="pan-hint">Arraste o mapa para explorar a fazenda</div>
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Gaveta retrátil (bottom sheet) sob demanda -->
+  <aside id="sheet" class="sheet hidden">
+    <div class="sheet-header">
+      <strong id="sheet-title">Sementes</strong>
+      <button id="btn-close-sheet" class="sheet-close" aria-label="Fechar">✕</button>
+    </div>
+    <div id="panel-content" class="panel-content"></div>
+  </aside>
+
+  <!-- Barra de ações flutuante na base -->
+  <nav class="bottom-dock">
+    <button class="dock-btn" data-tab="crops">🌱<span>Sementes</span></button>
+    <button class="dock-btn" data-tab="upgrades">⚒️<span>Melhorias</span></button>
+    <button class="dock-btn" data-tab="farm">🏡<span>Fazenda</span></button>
+    <button class="dock-btn" data-tab="quests">
+      📋<span>Pedidos</span>
+      <span id="quest-dot" class="quest-dot hidden"></span>
+    </button>
+  </nav>
 
   <script type="module" src="src/mobile.js"></script>
 </body>
