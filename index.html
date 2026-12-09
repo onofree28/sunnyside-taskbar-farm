@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title></title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Toast discreto -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Menu escondido bonitinho -->
+  <aside id="drawer" class="drawer interactive-ui hidden">
+    <div class="drawer-top">
+      <div class="drawer-status">
+        <span id="stat-season" class="season-badge" title="Estação atual">🌸</span>
+        <span id="stat-prestige" class="prestige-badge hidden" title="Temporada e Estrelas de Prestígio"></span>
+        <span class="level-badge">Lv.<span id="stat-level">1</span></span>
+        <span class="xp-bar" title="Experiência da fazenda"><span id="stat-xp-fill"></span></span>
+      </div>
+      <div class="drawer-controls">
+        <button id="btn-weather" class="icon-btn active" title="Clima e Dia/Noite: Ativado">🌦️</button>
+        <button id="btn-goblin" class="icon-btn active" title="Visitantes (Goblin/Esqueleto): Ativado">👺</button>
+        <button id="btn-pin" class="icon-btn active" title="Sempre no topo: Ativado">📌</button>
+        <button id="btn-mute" class="icon-btn active" title="Som: Ligado">🔊</button>
+        <button id="btn-min" class="icon-btn" title="Minimizar">─</button>
+        <button id="btn-quit" class="icon-btn danger" title="Salvar e sair">✕</button>
+      </div>
+    </div>
+
+    <div class="drawer-tabs">
+      <button class="tab-btn active" data-tab="crops">Sementes</button>
+      <button class="tab-btn" data-tab="upgrades">Melhorias</button>
+      <button class="tab-btn" data-tab="farm">Fazenda</button>
+      <button class="tab-btn" data-tab="quests">Pedidos</button>
+    </div>
+
+    <div id="drawer-content" class="drawer-content"></div>
+  </aside>
+
+  <!-- Botão compacto único colado junto à fazenda -->
+  <div id="farm-dock" class="farm-dock interactive-ui">
+    <button id="btn-drag" class="dock-drag" title="Arraste para mover a fazenda livremente (ou use botão direito na fazenda)">
+      ✥
+    </button>
+    <button id="btn-shop" class="dock-menu-btn" title="Abrir/fechar menu da fazenda">
+      <img id="icon-shop" alt="" />
+      <span class="coin-dot"></span>
+      <span id="stat-gold">0</span>g
+      <span id="dock-pomo" class="dock-pomo hidden"></span>
+      <span id="dock-quest-dot" class="quest-dot hidden" title="Pedido pronto para resgatar!"></span>
+      <span id="dock-chevron" class="dock-chevron">▴</span>
+    </button>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

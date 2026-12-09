@@ -1,0 +1,429 @@
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: #3d2817;
+}
+
+#game-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Botãozinho compacto colado junto da fazenda */
+.farm-dock {
+  position: fixed;
+  left: 12px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: rgba(250, 241, 222, 0.94);
+  border: 2px solid #8c5c34;
+  border-radius: 999px;
+  box-shadow: 0 3px 10px rgba(34, 20, 8, 0.28);
+  z-index: 20;
+}
+
+.dock-drag {
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: #ecd7b0;
+  color: #6b4322;
+  border-radius: 999px;
+  cursor: grab;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background 0.12s ease;
+}
+
+.dock-drag:hover {
+  background: #e2c48c;
+}
+
+.dock-drag:active {
+  cursor: grabbing;
+}
+
+.dock-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  color: #4a2e16;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 9px 3px 6px;
+  transition: background 0.12s ease;
+}
+
+.dock-menu-btn:hover {
+  background: rgba(140, 92, 52, 0.12);
+}
+
+.dock-menu-btn img {
+  width: 14px;
+  height: 14px;
+  image-rendering: pixelated;
+}
+
+.dock-chevron {
+  font-size: 10px;
+  opacity: 0.7;
+  transition: transform 0.15s ease;
+}
+
+.dock-menu-btn.open .dock-chevron {
+  transform: rotate(180deg);
+}
+
+.dock-pomo {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #b23a2c;
+  background: #fde5dc;
+  border: 1px solid #e09a89;
+  border-radius: 999px;
+  padding: 0 5px;
+}
+
+.quest-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #55b848;
+  box-shadow: 0 0 0 2px rgba(85, 184, 72, 0.35);
+  display: inline-block;
+}
+
+.coin-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff3a1, #e6a817);
+  border: 1px solid #9c6808;
+  display: inline-block;
+}
+
+/* Menu escondido bonitinho logo acima do botão */
+.drawer {
+  position: fixed;
+  left: 12px;
+  bottom: 44px;
+  width: 394px;
+  max-height: 214px;
+  display: flex;
+  flex-direction: column;
+  background: rgba(252, 245, 229, 0.97);
+  border: 2px solid #8c5c34;
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(34, 20, 8, 0.34);
+  overflow: hidden;
+  z-index: 25;
+}
+
+.drawer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  background: #ecd7b0;
+  border-bottom: 1px solid #d2af7d;
+}
+
+.drawer-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.level-badge {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #4a2e16;
+}
+
+.season-badge {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.prestige-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #7c4a03;
+  background: #ffe89e;
+  border: 1px solid #d49b27;
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+
+.card.prestige-card {
+  border-color: #d49b27;
+  background: linear-gradient(135deg, #fff9e6, #fef0c7);
+}
+
+.buy-btn.prestige-btn {
+  background: #d9822b;
+  border-color: #9e5612;
+  color: #fff;
+}
+
+.buy-btn.prestige-confirm {
+  background: #d64545;
+  border-color: #962323;
+  color: #fff;
+}
+
+.market-hot {
+  color: #2b8a3e;
+  font-weight: 800;
+}
+
+.market-cold {
+  color: #c92a2a;
+  font-weight: 700;
+}
+
+.diff-group {
+  display: flex;
+  gap: 4px;
+}
+
+.xp-bar {
+  width: 58px;
+  height: 6px;
+  background: #d8c39b;
+  border-radius: 4px;
+  overflow: hidden;
+  display: inline-block;
+}
+
+#stat-xp-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: #67b94d;
+  transition: width 0.25s ease;
+}
+
+.drawer-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #9a693d;
+  background: #fff7e6;
+  color: #4a2e16;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  opacity: 0.72;
+  transition: transform 0.08s ease, background 0.12s ease;
+}
+
+.icon-btn:hover {
+  opacity: 1;
+  transform: translateY(-1px);
+}
+
+.icon-btn.active {
+  background: #f5dda0;
+  border-color: #a97028;
+  opacity: 1;
+}
+
+.icon-btn.danger:hover {
+  background: #e56b5d;
+  border-color: #a43b2f;
+  color: #fff;
+  opacity: 1;
+}
+
+.drawer-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 5px 8px 4px;
+  background: #f7ebd2;
+  border-bottom: 1px solid #dfc399;
+}
+
+.tab-btn {
+  flex: 1;
+  border: 1.5px solid #b68a52;
+  background: #fff8ea;
+  color: #5b3b1e;
+  border-radius: 7px;
+  padding: 3px 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tab-btn.active {
+  background: #8c5c34;
+  border-color: #6b4322;
+  color: #fff8ea;
+}
+
+.drawer-content {
+  padding: 7px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.drawer-content::-webkit-scrollbar {
+  width: 6px;
+}
+
+.drawer-content::-webkit-scrollbar-thumb {
+  background: #c59b65;
+  border-radius: 4px;
+}
+
+.card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  background: #fffaf0;
+  border: 1.5px solid #d5b483;
+  border-radius: 8px;
+}
+
+.card.selected {
+  border-color: #579d3e;
+  background: #edf9e4;
+}
+
+.card.full-span {
+  grid-column: 1 / -1;
+}
+
+.quest-bar {
+  width: 100%;
+  height: 6px;
+  background: #e6d4b5;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 3px;
+}
+
+.quest-bar > span {
+  display: block;
+  height: 100%;
+  background: #67b94d;
+  transition: width 0.2s ease;
+}
+
+.pomo-actions {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.card-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.card-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.card-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-sub {
+  font-size: 10px;
+  color: #775536;
+  line-height: 1.25;
+}
+
+.buy-btn {
+  border: 1.5px solid #488332;
+  background: #7bc45c;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  border-radius: 6px;
+  padding: 4px 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.buy-btn.secondary {
+  background: #e9c46a;
+  border-color: #a67c22;
+  color: #452b0c;
+}
+
+.buy-btn:disabled {
+  background: #d8cdb8;
+  border-color: #b7a98f;
+  color: #7d6f5a;
+  cursor: not-allowed;
+}
+
+/* Toast discreto */
+.toast {
+  position: fixed;
+  left: 16px;
+  bottom: 48px;
+  padding: 5px 12px;
+  background: rgba(54, 36, 18, 0.92);
+  color: #fff5d6;
+  border: 1.5px solid #d9a74a;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  z-index: 30;
+}

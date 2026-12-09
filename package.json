@@ -1,0 +1,84 @@
+{
+  "name": "sunnyside-taskbar-farm",
+  "version": "1.2.2",
+  "description": "Cozy Idle Desktop Farm Companion anchored above the Windows taskbar",
+  "author": "Sunnyside Farm",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "mobile": "node scripts/serve-mobile.js",
+    "build": "electron-builder --win",
+    "build:win": "electron-builder --win",
+    "build:linux": "electron-builder --linux",
+    "build:linux-portable": "electron-builder --linux tar.gz",
+    "build:deb": "node scripts/build-deb.js"
+  },
+  "keywords": [
+    "electron",
+    "idle-game",
+    "cozy",
+    "farm",
+    "desktop-companion"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.sunnyside.taskbarfarm",
+    "productName": "Sunnyside Taskbar Farm",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "styles.css",
+      "src/**/*",
+      "build/icon.png",
+      "Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/**/*",
+      "!Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/Sunnyside_World_ExampleScene.png",
+      "!Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/Tileset/**"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Sunnyside Taskbar Farm"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Game",
+      "maintainer": "Sunnyside Farm",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
+  }
+}
