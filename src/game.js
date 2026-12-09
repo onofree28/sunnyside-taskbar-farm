@@ -172,6 +172,38 @@ export const UPGRADE_DEFS = [
     baseCost: 260,
     mult: 2.5,
     max: 1
+  },
+  {
+    id: 'keeperChicken',
+    name: 'Cuidador do Galinheiro',
+    desc: 'Cuida das galinhas, colhe ovos e +35% produção',
+    baseCost: 180,
+    mult: 2.2,
+    max: 1
+  },
+  {
+    id: 'keeperCow',
+    name: 'Cuidador das Vacas',
+    desc: 'Cuida do pasto, colhe leite e +35% produção',
+    baseCost: 380,
+    mult: 2.2,
+    max: 1
+  },
+  {
+    id: 'keeperSheep',
+    name: 'Cuidador das Ovelhas',
+    desc: 'Cuida do aprisco, colhe lã e +35% produção',
+    baseCost: 620,
+    mult: 2.2,
+    max: 1
+  },
+  {
+    id: 'keeperPig',
+    name: 'Cuidador dos Porcos',
+    desc: 'Cuida do curral, colhe trufas e +35% produção',
+    baseCost: 980,
+    mult: 2.2,
+    max: 1
   }
 ];
 

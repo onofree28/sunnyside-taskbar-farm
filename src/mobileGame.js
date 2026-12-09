@@ -31,65 +31,88 @@ export {
   getUpgradeCost
 };
 
-const WORLD_W = 1120;
-const WORLD_H = 820;
-const MAX_PLOTS = 16; // 4x4 grid!
+const WORLD_W = 1420;
+const WORLD_H = 980;
+const MAX_PLOTS = 16; // 4x4 grid
 const BASE_MAX_HELPERS = 6;
 
-// Fixed map landmarks (2D top-down layout)
+// Dedicated 2D zones across the valley
 const ZONES = {
-  windmill: { x: 155, y: 195 },
-  cottage: { x: 270, y: 205 },
-  well: { x: 372, y: 218 },
-  campfire: { x: 448, y: 235 },
-  crate: { x: 525, y: 232 },
-  fieldOrigin: { x: 465, y: 365, cols: 4, spacingX: 66, spacingY: 56 },
-  pasture: { x: 120, y: 405, w: 230, h: 225 },
-  pond: { x: 895, y: 440, rx: 118, ry: 88 },
-  pier: { x: 775, y: 440 }
+  windmill: { x: 145, y: 185 },
+  cottage1: { x: 278, y: 195 },
+  cottage2: { x: 412, y: 195 },
+  well: { x: 535, y: 210 },
+  campfire: { x: 615, y: 228 },
+  crate: { x: 695, y: 226 },
+  fieldOrigin: { x: 555, y: 365, cols: 4, spacingX: 66, spacingY: 56 },
+  animalZones: {
+    chicken: { x: 115, y: 345, w: 225, h: 175, label: 'Galinheiro', keeperUpgrade: 'keeperChicken', hair: 'longhair' },
+    cow: { x: 115, y: 600, w: 255, h: 195, label: 'Pasto das Vacas', keeperUpgrade: 'keeperCow', hair: 'bowlhair' },
+    sheep: { x: 455, y: 695, w: 250, h: 185, label: 'Aprisco das Ovelhas', keeperUpgrade: 'keeperSheep', hair: 'curlyhair' },
+    pig: { x: 785, y: 695, w: 245, h: 185, label: 'Curral dos Porcos', keeperUpgrade: 'keeperPig', hair: 'shorthair' }
+  },
+  pond: { x: 1145, y: 440, rx: 122, ry: 90 },
+  pier: { x: 1020, y: 440 }
 };
 
-// Decorative trees around the border of the valley
+// Warm wooden lampposts scattered across trails, gates, village and pier
+const LAMPS = [
+  { x: 215, y: 252 },
+  { x: 350, y: 252 },
+  { x: 485, y: 252 },
+  { x: 655, y: 252 },
+  { x: 845, y: 252 },
+  { x: 268, y: 332 }, // Galinheiro gate
+  { x: 280, y: 586 }, // Pasto das Vacas gate
+  { x: 540, y: 682 }, // Aprisco das Ovelhas gate
+  { x: 870, y: 682 }, // Curral dos Porcos gate
+  { x: 960, y: 405 }, // Pond pier path
+  { x: 695, y: 318 }  // Garden gate
+];
+
 const BORDER_TREES = [
-  { x: 65, y: 120, type: 'tree_02', scale: 2.3 },
-  { x: 135, y: 95, type: 'tree_01', scale: 2.2 },
-  { x: 245, y: 88, type: 'tree_02', scale: 2.1 },
-  { x: 475, y: 105, type: 'tree_01', scale: 2.3 },
-  { x: 615, y: 95, type: 'tree_02', scale: 2.2 },
-  { x: 760, y: 115, type: 'tree_01', scale: 2.1 },
-  { x: 935, y: 130, type: 'tree_02', scale: 2.3 },
-  { x: 1035, y: 210, type: 'tree_01', scale: 2.2 },
-  { x: 60, y: 310, type: 'tree_01', scale: 2.2 },
-  { x: 58, y: 520, type: 'tree_02', scale: 2.2 },
-  { x: 78, y: 695, type: 'tree_01', scale: 2.3 },
-  { x: 240, y: 745, type: 'tree_02', scale: 2.1 },
-  { x: 530, y: 740, type: 'tree_01', scale: 2.2 },
-  { x: 740, y: 735, type: 'tree_02', scale: 2.2 },
-  { x: 965, y: 690, type: 'tree_01', scale: 2.3 },
-  { x: 1045, y: 560, type: 'tree_02', scale: 2.1 }
+  { x: 62, y: 115, type: 'tree_02', scale: 2.3 },
+  { x: 140, y: 88, type: 'tree_01', scale: 2.2 },
+  { x: 250, y: 82, type: 'tree_02', scale: 2.1 },
+  { x: 485, y: 92, type: 'tree_01', scale: 2.3 },
+  { x: 655, y: 88, type: 'tree_02', scale: 2.2 },
+  { x: 830, y: 105, type: 'tree_01', scale: 2.2 },
+  { x: 1030, y: 115, type: 'tree_02', scale: 2.3 },
+  { x: 1240, y: 140, type: 'tree_01', scale: 2.3 },
+  { x: 1345, y: 245, type: 'tree_02', scale: 2.2 },
+  { x: 1355, y: 440, type: 'tree_01', scale: 2.3 },
+  { x: 1335, y: 655, type: 'tree_02', scale: 2.2 },
+  { x: 1245, y: 830, type: 'tree_01', scale: 2.3 },
+  { x: 1095, y: 895, type: 'tree_02', scale: 2.2 },
+  { x: 750, y: 925, type: 'tree_01', scale: 2.2 },
+  { x: 400, y: 920, type: 'tree_02', scale: 2.2 },
+  { x: 120, y: 890, type: 'tree_01', scale: 2.3 },
+  { x: 56, y: 720, type: 'tree_02', scale: 2.2 },
+  { x: 56, y: 485, type: 'tree_01', scale: 2.2 },
+  { x: 58, y: 280, type: 'tree_02', scale: 2.1 }
 ];
 
 const DECOR_MUSHROOMS = [
-  { x: 100, y: 250, key: 'mushroom_red' },
-  { x: 605, y: 155, key: 'mushroom_blue' },
-  { x: 102, y: 668, key: 'mushroom_red' },
-  { x: 710, y: 620, key: 'mushroom_blue2' },
-  { x: 965, y: 270, key: 'mushroom_red' },
-  { x: 875, y: 625, key: 'mushroom_blue3' }
+  { x: 96, y: 245, key: 'mushroom_red' },
+  { x: 760, y: 155, key: 'mushroom_blue' },
+  { x: 92, y: 830, key: 'mushroom_red' },
+  { x: 745, y: 845, key: 'mushroom_blue2' },
+  { x: 1265, y: 275, key: 'mushroom_red' },
+  { x: 1155, y: 635, key: 'mushroom_blue3' }
 ];
 
 const DECOR_PROPS = [
-  { x: 422, y: 246, key: 'drop_wood', scale: 1.8 },
-  { x: 472, y: 248, key: 'drop_wood', scale: 1.7 },
-  { x: 102, y: 360, key: 'drop_rock', scale: 1.9 },
-  { x: 732, y: 345, key: 'drop_rock', scale: 1.8 },
-  { x: 980, y: 545, key: 'drop_rock', scale: 2.0 },
-  { x: 378, y: 645, key: 'drop_rock', scale: 1.7 }
+  { x: 590, y: 242, key: 'drop_wood', scale: 1.8 },
+  { x: 642, y: 244, key: 'drop_wood', scale: 1.7 },
+  { x: 98, y: 555, key: 'drop_rock', scale: 1.9 },
+  { x: 935, y: 345, key: 'drop_rock', scale: 1.8 },
+  { x: 1270, y: 555, key: 'drop_rock', scale: 2.0 },
+  { x: 412, y: 765, key: 'drop_rock', scale: 1.7 }
 ];
 
-const GRASS_TUFTS = Array.from({ length: 48 }, (_, i) => ({
-  x: 70 + ((i * 193) % (WORLD_W - 140)),
-  y: 110 + ((i * 137) % (WORLD_H - 190)),
+const GRASS_TUFTS = Array.from({ length: 68 }, (_, i) => ({
+  x: 75 + ((i * 211) % (WORLD_W - 150)),
+  y: 115 + ((i * 149) % (WORLD_H - 200)),
   variant: i % 3
 }));
 
@@ -102,13 +125,14 @@ export class MobileFarmGame {
 
     this.viewW = window.innerWidth;
     this.viewH = window.innerHeight;
-    this.zoom = 1.05;
+    this.zoom = 1.0;
     this.camX = 0;
     this.camY = 0;
 
     this.time = 0;
     this.plots = [];
     this.workers = [];
+    this.keepers = [];
     this.animals = [];
     this.drops = [];
     this.particles = [];
@@ -119,19 +143,20 @@ export class MobileFarmGame {
     this.snowflakes = [];
     this.visitors = [];
 
-    this.raidCooldown = 42;
+    this.raidCooldown = 44;
     this.dayTime = 45;
     this.seasonTimer = 210;
     this.isRaining = false;
     this.rainTimer = 95 + Math.random() * 60;
     this.cottageBuildTimer = 0;
+    this.restedBuffTimer = 0;
+    this.wasNight = false;
 
     this.market = { hotCropId: null, coldCropId: null, timer: 130 };
     this.pomodoro = { active: false, remainingSec: 0, totalSec: 0 };
 
-    // Dedicated Guard patrolling trails in 2D
     this.guard = {
-      x: 520,
+      x: 680,
       y: 315,
       facingLeft: false,
       anim: 'idle',
@@ -142,7 +167,6 @@ export class MobileFarmGame {
       attackCooldown: 0
     };
 
-    // Pond & Fisher + 2 Ducks swimming in 2D
     this.fisher = {
       state: 'casting',
       anim: 'casting',
@@ -163,7 +187,7 @@ export class MobileFarmGame {
   }
 
   getMinZoom() {
-    return Math.max(0.85, this.viewW / WORLD_W, this.viewH / WORLD_H);
+    return Math.max(0.75, this.viewW / WORLD_W, this.viewH / WORLD_H);
   }
 
   resize() {
@@ -182,9 +206,9 @@ export class MobileFarmGame {
   }
 
   centerCamera() {
-    this.zoom = Math.max(1.05, this.getMinZoom());
-    const focusX = 535;
-    const focusY = 415;
+    this.zoom = Math.max(0.95, this.getMinZoom());
+    const focusX = 630;
+    const focusY = 470;
     this.camX = focusX - this.viewW / (2 * this.zoom);
     this.camY = focusY - this.viewH / (2 * this.zoom);
     this.clampCamera();
@@ -223,11 +247,7 @@ export class MobileFarmGame {
 
   vibrate(pattern) {
     if (navigator.vibrate) {
-      try {
-        navigator.vibrate(pattern);
-      } catch {
-        // ignore
-      }
+      try { navigator.vibrate(pattern); } catch { /* ignore */ }
     }
   }
 
@@ -241,13 +261,8 @@ export class MobileFarmGame {
     return SEASONS[idx];
   }
 
-  getMaxPlotsForWidth() {
-    return MAX_PLOTS;
-  }
-
-  getMaxHelpers() {
-    return BASE_MAX_HELPERS + (this.state.upgrades.cottage ? 2 : 0);
-  }
+  getMaxPlotsForWidth() { return MAX_PLOTS; }
+  getMaxHelpers() { return BASE_MAX_HELPERS + (this.state.upgrades.cottage ? 2 : 0); }
 
   getClickDamage() {
     return 2 + Math.floor((this.state.level - 1) / 2) + (this.state.upgrades.guard || 0) + (this.state.prestigeCount || 0);
@@ -257,21 +272,12 @@ export class MobileFarmGame {
     const earned = this.state.totalGoldEarned || 0;
     const lvl = this.state.level || 1;
     if (lvl < 8 && earned < 4500) return 0;
-    const raw = Math.floor(Math.sqrt(earned / 2200) + Math.max(0, lvl - 5) * 0.45);
-    return Math.max(1, raw);
+    return Math.max(1, Math.floor(Math.sqrt(earned / 2200) + Math.max(0, lvl - 5) * 0.45));
   }
 
-  canPrestige() {
-    return this.getPrestigeStarsPreview() > 0;
-  }
-
-  getPrestigeGoldMultiplier() {
-    return 1 + (this.state.prestigeStars || 0) * 0.35;
-  }
-
-  getPrestigeGrowthMultiplier() {
-    return 1 + (this.state.prestigeStars || 0) * 0.15;
-  }
+  canPrestige() { return this.getPrestigeStarsPreview() > 0; }
+  getPrestigeGoldMultiplier() { return 1 + (this.state.prestigeStars || 0) * 0.35; }
+  getPrestigeGrowthMultiplier() { return 1 + (this.state.prestigeStars || 0) * 0.15; }
 
   getGrowthMultiplier() {
     const base = 1 + (this.state.upgrades.growthSpeed || 0) * 0.18;
@@ -293,7 +299,8 @@ export class MobileFarmGame {
 
   getWorkerSpeed() {
     const focus = this.pomodoro.active ? 1.25 : 1;
-    return 78 * (1 + (this.state.upgrades.workerSpeed || 0) * 0.15) * focus;
+    const rested = this.restedBuffTimer > 0 ? 1.25 : 1;
+    return 82 * (1 + (this.state.upgrades.workerSpeed || 0) * 0.15) * focus * rested;
   }
 
   getXpForNextLevel() {
@@ -307,6 +314,10 @@ export class MobileFarmGame {
     if (phase < 0.68) return (phase - 0.55) / 0.13;
     if (phase < 0.88) return 1;
     return 1 - (phase - 0.88) / 0.12;
+  }
+
+  isRestTime() {
+    return this.state.settings.weatherEnabled && !this.pomodoro.active && this.getNightFactor() > 0.72;
   }
 
   rollMarket() {
@@ -387,15 +398,18 @@ export class MobileFarmGame {
     const targetHelpers = Math.min(this.state.helperCount, this.getMaxHelpers());
     while (this.workers.length < targetHelpers) {
       const idx = this.workers.length;
+      const home = idx % 2 === 0 ? ZONES.cottage1 : ZONES.cottage2;
       this.workers.push({
         id: idx,
         hair: HAIR_STYLES[idx % HAIR_STYLES.length],
-        x: ZONES.crate.x + 25 + (idx % 3) * 32,
+        home,
+        x: ZONES.crate.x + 25 + (idx % 3) * 30,
         y: ZONES.crate.y + 42 + Math.floor(idx / 3) * 26,
         facingLeft: false,
         state: 'idle',
         anim: 'idle',
         animTime: Math.random() * 5,
+        resting: false,
         targetPlot: null,
         taskType: null,
         actionTimer: 0,
@@ -409,8 +423,9 @@ export class MobileFarmGame {
       });
     }
 
-    const p = ZONES.pasture;
+    // Sync dedicated animals into their OWN species sector!
     for (const def of ANIMAL_TYPES) {
+      const zone = ZONES.animalZones[def.id];
       const targetCount = this.state.animals[def.id] || 0;
       const existing = this.animals.filter((a) => a.type === def.id).length;
       for (let i = existing; i < targetCount; i++) {
@@ -418,8 +433,9 @@ export class MobileFarmGame {
           id: `${def.id}_${i}_${Math.random().toString(36).slice(2, 6)}`,
           type: def.id,
           def,
-          x: p.x + 26 + Math.random() * (p.w - 52),
-          y: p.y + 28 + Math.random() * (p.h - 52),
+          zone,
+          x: zone.x + 34 + Math.random() * (zone.w - 68),
+          y: zone.y + 52 + Math.random() * (zone.h - 74),
           facingLeft: Math.random() < 0.5,
           targetX: null,
           targetY: null,
@@ -427,6 +443,35 @@ export class MobileFarmGame {
           dropTimer: def.interval * (0.4 + Math.random() * 0.6),
           animTime: Math.random() * 4,
           loveTimer: 0
+        });
+      }
+    }
+
+    // Sync dedicated sector keepers (1 per unlocked keeper upgrade)
+    for (const [sectorId, zone] of Object.entries(ZONES.animalZones)) {
+      const unlocked = Boolean(this.state.upgrades[zone.keeperUpgrade]);
+      const exists = this.keepers.some((k) => k.sectorId === sectorId);
+      if (unlocked && !exists) {
+        this.keepers.push({
+          sectorId,
+          zone,
+          hair: zone.hair,
+          home: sectorId === 'chicken' || sectorId === 'cow' ? ZONES.cottage1 : ZONES.cottage2,
+          x: zone.x + zone.w / 2,
+          y: zone.y + zone.h / 2,
+          facingLeft: false,
+          state: 'idle',
+          anim: 'idle',
+          animTime: Math.random() * 4,
+          resting: false,
+          targetX: null,
+          targetY: null,
+          targetDrop: null,
+          targetAnimal: null,
+          actionTimer: 0,
+          waitTimer: 1.0,
+          expression: null,
+          expressionTimer: 0
         });
       }
     }
@@ -583,13 +628,13 @@ export class MobileFarmGame {
     }
   }
 
-  spawnDrop(x, y, spriteKey, value, dropKind = 'animal') {
+  spawnDrop(x, y, spriteKey, value, dropKind = 'animal', sectorId = null) {
     this.drops.push({
       x, y: y - 8,
-      vx: (Math.random() - 0.5) * 34,
-      vy: -56 - Math.random() * 22,
+      vx: (Math.random() - 0.5) * 30,
+      vy: -54 - Math.random() * 20,
       floorY: y + 6,
-      spriteKey, value, dropKind,
+      spriteKey, value, dropKind, sectorId,
       age: 0,
       bobOffset: Math.random() * Math.PI * 2
     });
@@ -640,10 +685,16 @@ export class MobileFarmGame {
     this.state.gold -= cost;
     this.state.upgrades[upgradeId] = cur + 1;
     audio.playUpgrade();
+    this.syncEntitiesFromState();
+
     if (upgradeId === 'windmill') this.spawnParticles(ZONES.windmill.x, ZONES.windmill.y - 30, '#fff3b0', 16);
-    if (upgradeId === 'cottage') { this.cottageBuildTimer = 3.2; this.spawnParticles(ZONES.cottage.x, ZONES.cottage.y - 20, '#f4d58d', 16); }
+    if (upgradeId === 'cottage') { this.cottageBuildTimer = 3.2; this.spawnParticles(ZONES.cottage2.x, ZONES.cottage2.y - 20, '#f4d58d', 16); }
     if (upgradeId === 'pond') this.spawnParticles(ZONES.pond.x, ZONES.pond.y, '#70d6ff', 18);
     if (upgradeId === 'guard') this.spawnParticles(this.guard.x, this.guard.y - 16, '#a8dadc', 14);
+    if (upgradeId.startsWith('keeper')) {
+      const k = this.keepers.find((kp) => kp.zone.keeperUpgrade === upgradeId);
+      if (k) this.spawnParticles(k.x, k.y - 16, '#ffd966', 14);
+    }
     this.notifyStateChange();
     return true;
   }
@@ -711,12 +762,17 @@ export class MobileFarmGame {
     this.state.unlockedCrops = ['wheat'];
     this.state.plotCount = startingPlots;
     this.state.helperCount = 1;
-    this.state.upgrades = { growthSpeed: 0, harvestValue: 0, workerSpeed: 0, autoCollect: 0, windmill: 0, cottage: 0, pond: 0, guard: 0 };
+    this.state.upgrades = {
+      growthSpeed: 0, harvestValue: 0, workerSpeed: 0, autoCollect: 0,
+      windmill: 0, cottage: 0, pond: 0, guard: 0,
+      keeperChicken: 0, keeperCow: 0, keeperSheep: 0, keeperPig: 0
+    };
     this.state.animals = { chicken: 1, cow: 0, sheep: 0, pig: 0 };
     this.state.quest = null;
 
     this.plots = [];
     this.workers = [];
+    this.keepers = [];
     this.animals = [];
     this.drops = [];
     this.visitors = [];
@@ -745,6 +801,8 @@ export class MobileFarmGame {
       this.raindrops = [];
       this.snowflakes = [];
       this.fireflies = [];
+      this.workers.forEach((w) => { w.resting = false; });
+      this.keepers.forEach((k) => { k.resting = false; });
     }
     this.notifyStateChange();
   }
@@ -754,12 +812,21 @@ export class MobileFarmGame {
     const cdt = Math.min(dt, 0.1);
     this.time += cdt;
     if (this.cottageBuildTimer > 0) this.cottageBuildTimer = Math.max(0, this.cottageBuildTimer - cdt);
+    if (this.restedBuffTimer > 0) this.restedBuffTimer = Math.max(0, this.restedBuffTimer - cdt);
+
+    const restingNow = this.isRestTime();
+    if (this.wasNight && !restingNow) {
+      this.restedBuffTimer = 75;
+      if (this.callbacks.onToast) this.callbacks.onToast('☀️ Amanheceu! Fazendeiros descansados (+25% velocidade).');
+    }
+    this.wasNight = restingNow;
 
     this.updatePomodoro(cdt);
     this.updateSeasonAndMarket(cdt);
     this.updateWeather(cdt);
     this.updatePlots(cdt);
     this.updateWorkers(cdt);
+    this.updateKeepers(cdt);
     this.updateGuard(cdt);
     this.updateAnimals(cdt);
     this.updatePond(cdt);
@@ -820,7 +887,7 @@ export class MobileFarmGame {
 
     if (this.isRaining) {
       for (const p of this.plots) { if (p.state === 'growing') p.watered = true; }
-      while (this.raindrops.length < 70) {
+      while (this.raindrops.length < 85) {
         this.raindrops.push({ x: Math.random() * WORLD_W, y: Math.random() * WORLD_H, vy: 260 + Math.random() * 80, len: 9 + Math.random() * 6 });
       }
     }
@@ -834,7 +901,7 @@ export class MobileFarmGame {
       }
     }
 
-    if (isWinter && this.snowflakes.length < 48 && Math.random() < dt * 12) {
+    if (isWinter && this.snowflakes.length < 56 && Math.random() < dt * 14) {
       this.snowflakes.push({ x: Math.random() * WORLD_W, y: -10, vy: 32 + Math.random() * 20, phase: Math.random() * 6, size: 2 + Math.random() * 1.6 });
     }
     for (let i = this.snowflakes.length - 1; i >= 0; i--) {
@@ -845,7 +912,7 @@ export class MobileFarmGame {
     }
 
     const night = this.getNightFactor();
-    if (night > 0.35 && this.fireflies.length < 22 && Math.random() < dt * 2.5) {
+    if (night > 0.35 && this.fireflies.length < 28 && Math.random() < dt * 3) {
       this.fireflies.push({ x: 80 + Math.random() * (WORLD_W - 160), y: 120 + Math.random() * (WORLD_H - 220), phase: Math.random() * 6, vx: (Math.random() - 0.5) * 16, vy: (Math.random() - 0.5) * 12, life: 5 + Math.random() * 4 });
     }
     for (let i = this.fireflies.length - 1; i >= 0; i--) {
@@ -881,8 +948,7 @@ export class MobileFarmGame {
   pickTaskForWorker(worker) {
     const dist = (p) => Math.hypot(p.x - worker.x, p.y - worker.y);
     const findBest = (pred) => {
-      let best = null;
-      let bestD = Infinity;
+      let best = null; let bestD = Infinity;
       for (const p of this.plots) {
         if (pred(p) && (!p.claimedBy || p.claimedBy === worker.id)) {
           const d = dist(p);
@@ -922,13 +988,33 @@ export class MobileFarmGame {
 
   updateWorkers(dt) {
     const speed = this.getWorkerSpeed();
+    const restTime = this.isRestTime();
+
     for (const w of this.workers) {
       w.animTime += dt;
       if (w.expressionTimer > 0) { w.expressionTimer -= dt; if (w.expressionTimer <= 0) w.expression = null; }
 
+      // Night resting routine inside village cottages
+      if (restTime && w.state !== 'carry_to_crate' && w.state !== 'working') {
+        this.releasePlotClaim(w);
+        const homeDoorX = w.home.x;
+        const homeDoorY = w.home.y + 8;
+        if (!w.resting) {
+          const arrived = this.moveTowards(w, homeDoorX, homeDoorY, speed * 0.9, dt);
+          w.anim = arrived ? 'idle' : 'walk';
+          if (arrived) w.resting = true;
+        }
+        continue;
+      } else if (!restTime && w.resting) {
+        w.resting = false;
+        w.state = 'idle';
+        w.x = w.home.x + (Math.random() - 0.5) * 20;
+        w.y = w.home.y + 18;
+      }
+
       if (w.id === 0 && this.cottageBuildTimer > 0 && w.state !== 'carry_to_crate') {
         this.releasePlotClaim(w);
-        const arrived = this.moveTowards(w, ZONES.cottage.x + 36, ZONES.cottage.y + 18, speed * 1.2, dt);
+        const arrived = this.moveTowards(w, ZONES.cottage2.x + 36, ZONES.cottage2.y + 18, speed * 1.2, dt);
         w.anim = arrived ? 'hammering' : 'run';
         if (arrived) w.facingLeft = true;
         continue;
@@ -949,7 +1035,7 @@ export class MobileFarmGame {
             w.anim = arrived ? 'idle' : 'walk';
             if (arrived) { w.wanderX = null; w.idleTimer = 1.6 + Math.random() * 2.2; }
           } else if (w.idleTimer <= 0) {
-            w.wanderX = 330 + Math.random() * 340;
+            w.wanderX = 480 + Math.random() * 340;
             w.wanderY = 260 + Math.random() * 330;
           } else {
             w.anim = 'idle';
@@ -1033,6 +1119,86 @@ export class MobileFarmGame {
     }
   }
 
+  // Dedicated keepers care for animals & collect drops inside their own sector
+  updateKeepers(dt) {
+    const speed = this.getWorkerSpeed() * 0.9;
+    const restTime = this.isRestTime();
+
+    for (const k of this.keepers) {
+      k.animTime += dt;
+      if (k.expressionTimer > 0) { k.expressionTimer -= dt; if (k.expressionTimer <= 0) k.expression = null; }
+
+      if (restTime) {
+        if (!k.resting) {
+          const arrived = this.moveTowards(k, k.home.x, k.home.y + 8, speed, dt);
+          k.anim = arrived ? 'idle' : 'walk';
+          if (arrived) k.resting = true;
+        }
+        continue;
+      } else if (k.resting) {
+        k.resting = false;
+        k.x = k.home.x;
+        k.y = k.home.y + 18;
+        k.state = 'idle';
+      }
+
+      // 1. Collect any drop inside this sector
+      const dropIdx = this.drops.findIndex((d) => d.sectorId === k.sectorId);
+      if (dropIdx >= 0) {
+        const d = this.drops[dropIdx];
+        const arrived = this.moveTowards(k, d.x, d.floorY, speed, dt);
+        k.anim = arrived ? 'doing' : 'walk';
+        if (arrived) {
+          this.collectDrop(dropIdx, false);
+          k.expression = 'expr_working';
+          k.expressionTimer = 0.8;
+        }
+        continue;
+      }
+
+      // 2. Periodically pet/feed an animal in this sector
+      if (k.state === 'caring') {
+        k.actionTimer -= dt;
+        k.anim = 'doing';
+        if (k.actionTimer <= 0) {
+          if (k.targetAnimal) {
+            k.targetAnimal.loveTimer = 1.4;
+            k.targetAnimal.dropTimer = Math.max(0.5, k.targetAnimal.dropTimer - 4);
+            this.spawnParticles(k.targetAnimal.x, k.targetAnimal.y - 14, '#ff8fab', 4);
+          }
+          k.targetAnimal = null;
+          k.state = 'idle';
+          k.waitTimer = 3.2 + Math.random() * 2.5;
+        }
+        continue;
+      }
+
+      k.waitTimer -= dt;
+      const sectorAnimals = this.animals.filter((a) => a.type === k.sectorId);
+      if (k.waitTimer <= 0 && sectorAnimals.length > 0) {
+        if (!k.targetAnimal) {
+          k.targetAnimal = sectorAnimals[Math.floor(Math.random() * sectorAnimals.length)];
+        }
+        const arrived = this.moveTowards(k, k.targetAnimal.x - 16, k.targetAnimal.y + 2, speed * 0.78, dt);
+        k.anim = arrived ? 'doing' : 'walk';
+        if (arrived) {
+          k.state = 'caring';
+          k.actionTimer = 0.9;
+        }
+      } else {
+        // Patrol peacefully inside own sector
+        const z = k.zone;
+        if (k.targetX === null) {
+          k.targetX = z.x + 36 + Math.random() * (z.w - 72);
+          k.targetY = z.y + 58 + Math.random() * (z.h - 80);
+        }
+        const arrived = this.moveTowards(k, k.targetX, k.targetY, speed * 0.5, dt);
+        k.anim = arrived ? 'idle' : 'walk';
+        if (arrived) k.targetX = null;
+      }
+    }
+  }
+
   updateGuard(dt) {
     const guardLvl = this.state.upgrades.guard || 0;
     if (guardLvl <= 0) return;
@@ -1040,20 +1206,18 @@ export class MobileFarmGame {
     g.animTime += dt;
     if (g.attackCooldown > 0) g.attackCooldown -= dt;
 
-    let target = null;
-    let bestD = Infinity;
+    let target = null; let bestD = Infinity;
     for (const v of this.visitors) {
       if (v.state === 'flee') continue;
       const d = Math.hypot(v.x - g.x, v.y - g.y);
       if (d < bestD) { bestD = d; target = v; }
     }
 
-    const moveSpeed = 112 + guardLvl * 18;
+    const moveSpeed = 115 + guardLvl * 18;
     if (target) {
       const arrived = this.moveTowards(g, target.x - 18, target.y, moveSpeed, dt);
-      if (!arrived) {
-        g.anim = 'run';
-      } else {
+      if (!arrived) g.anim = 'run';
+      else {
         g.facingLeft = target.x < g.x;
         g.anim = 'attack';
         if (g.attackCooldown <= 0) {
@@ -1065,40 +1229,41 @@ export class MobileFarmGame {
     }
 
     if (g.targetX !== null) {
-      const arrived = this.moveTowards(g, g.targetX, g.targetY, 46, dt);
+      const arrived = this.moveTowards(g, g.targetX, g.targetY, 48, dt);
       g.anim = arrived ? 'idle' : 'walk';
       if (arrived) { g.targetX = null; g.waitTimer = 1.6 + Math.random() * 2.4; }
     } else {
       g.waitTimer -= dt;
       g.anim = 'idle';
       if (g.waitTimer <= 0) {
-        g.targetX = 340 + Math.random() * 340;
-        g.targetY = 260 + Math.random() * 360;
+        g.targetX = 360 + Math.random() * 520;
+        g.targetY = 265 + Math.random() * 380;
       }
     }
   }
 
   updateAnimals(dt) {
-    const p = ZONES.pasture;
     const seasonAnimalMult = this.getSeason().animalMult;
     for (const a of this.animals) {
       a.animTime += dt;
       if (a.loveTimer > 0) a.loveTimer -= dt;
+      const z = a.zone;
       if (a.targetX !== null) {
         const arrived = this.moveTowards(a, a.targetX, a.targetY, 24, dt);
         if (arrived) { a.targetX = null; a.waitTimer = 2 + Math.random() * 4; }
       } else {
         a.waitTimer -= dt;
         if (a.waitTimer <= 0) {
-          a.targetX = p.x + 24 + Math.random() * (p.w - 48);
-          a.targetY = p.y + 26 + Math.random() * (p.h - 48);
+          a.targetX = z.x + 28 + Math.random() * (z.w - 56);
+          a.targetY = z.y + 52 + Math.random() * (z.h - 72);
         }
       }
-      a.dropTimer -= dt;
-      if (a.dropTimer <= 0 && this.drops.length < 20) {
+      const hasKeeper = Boolean(this.state.upgrades[z.keeperUpgrade]);
+      a.dropTimer -= dt * (hasKeeper ? 1.35 : 1.0);
+      if (a.dropTimer <= 0 && this.drops.length < 24) {
         a.dropTimer = a.def.interval * (0.85 + Math.random() * 0.3);
         const value = Math.max(1, Math.round(a.def.dropValue * this.getValueMultiplier() * seasonAnimalMult));
-        this.spawnDrop(a.x, a.y, `drop_${a.def.dropId}`, value, 'animal');
+        this.spawnDrop(a.x, a.y, `drop_${a.def.dropId}`, value, 'animal', a.type);
       }
     }
   }
@@ -1141,7 +1306,7 @@ export class MobileFarmGame {
     const val = Math.round((45 + this.state.level * 14) * this.getValueMultiplier() * this.getSeason().animalMult * (clickedBonus ? 2 : 1));
     this.state.fishCaught = (this.state.fishCaught || 0) + 1;
     this.recordQuestProgress('fish', 1);
-    this.spawnDrop(ZONES.pier.x - 16, ZONES.pier.y + 8, 'drop_fish', val, 'fish');
+    this.spawnDrop(ZONES.pier.x - 16, ZONES.pier.y + 8, 'drop_fish', val, 'fish', null);
     this.spawnParticles(ZONES.pier.x + 28, ZONES.pier.y, '#7ce8ff', 10);
     if (clickedBonus) {
       this.spawnFloatingText('Pesca Perfeita!', ZONES.pier.x, ZONES.pier.y - 42, '#7ce8ff');
@@ -1189,8 +1354,8 @@ export class MobileFarmGame {
     this.visitors.push({
       kind, isBoss, hp: maxHp, maxHp,
       scale: isBoss ? 2.5 : 1.95,
-      x: fromBottom ? 440 + offset * 24 : WORLD_W + 30 + offset * 30,
-      y: fromBottom ? WORLD_H + 30 + offset * 24 : 260 + Math.random() * 340,
+      x: fromBottom ? 640 + offset * 24 : WORLD_W + 30 + offset * 30,
+      y: fromBottom ? WORLD_H + 30 + offset * 24 : 260 + Math.random() * 360,
       facingLeft: true,
       state: 'enter',
       anim: kind === 'goblin' ? 'run' : 'walk',
@@ -1226,9 +1391,8 @@ export class MobileFarmGame {
           const count = minG + Math.floor(Math.random() * (maxG - minG + 1));
           const isNight = this.getNightFactor() > 0.48;
           const bossChance = diff.id === 'challenge' && this.state.level >= 4 ? 0.18 : 0.08;
-          if (Math.random() < bossChance) {
-            this.spawnBossRaid();
-          } else {
+          if (Math.random() < bossChance) this.spawnBossRaid();
+          else {
             for (let i = 0; i < count; i++) {
               const targetPlot = candidates[Math.floor(Math.random() * candidates.length)];
               this.spawnRaider(isNight && Math.random() < 0.55 ? 'skeleton' : 'goblin', targetPlot, i, false);
@@ -1299,7 +1463,7 @@ export class MobileFarmGame {
   updateBirds(dt) {
     if (this.birds.length < 2 && Math.random() < dt * 0.08) {
       const fromLeft = Math.random() < 0.5;
-      this.birds.push({ x: fromLeft ? -30 : WORLD_W + 30, y: 120 + Math.random() * 520, vx: fromLeft ? 54 : -54, animTime: 0 });
+      this.birds.push({ x: fromLeft ? -30 : WORLD_W + 30, y: 120 + Math.random() * 620, vx: fromLeft ? 54 : -54, animTime: 0 });
     }
     for (let i = this.birds.length - 1; i >= 0; i--) {
       const b = this.birds[i];
@@ -1330,11 +1494,10 @@ export class MobileFarmGame {
     }
   }
 
-  // --- Tap Interaction in 2D World ---
+  // --- Tap Interaction ---
   handleTap(screenX, screenY) {
     const { x, y } = this.screenToWorld(screenX, screenY);
 
-    // 1. Raiders / Bosses
     for (const v of this.visitors) {
       if (v.state === 'flee') continue;
       if (Math.hypot(x - v.x, y - (v.y - 16)) < (v.isBoss ? 44 : 34)) {
@@ -1343,7 +1506,6 @@ export class MobileFarmGame {
       }
     }
 
-    // 2. Drops
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const d = this.drops[i];
       if (Math.hypot(x - d.x, y - (d.y - 6)) < 28) {
@@ -1352,7 +1514,6 @@ export class MobileFarmGame {
       }
     }
 
-    // 3. Pond / Fisher
     if (this.state.upgrades.pond) {
       const dx = (x - ZONES.pond.x) / (ZONES.pond.rx + 25);
       const dy = (y - ZONES.pond.y) / (ZONES.pond.ry + 25);
@@ -1367,12 +1528,10 @@ export class MobileFarmGame {
       }
     }
 
-    // 4. Plots (2D grid)
     for (const p of this.plots) {
       if (Math.abs(x - p.x) < 28 && Math.abs(y - (p.y - 6)) < 26) {
         if (p.state === 'weed') {
-          p.state = 'empty';
-          this.addXp(2);
+          p.state = 'empty'; this.addXp(2);
           this.spawnParticles(p.x, p.y - 4, '#52b788', 7);
           audio.playWeedPull();
           return true;
@@ -1386,8 +1545,7 @@ export class MobileFarmGame {
           return true;
         }
         if (p.state === 'growing') {
-          p.watered = true;
-          p.progress = Math.min(1, p.progress + 0.34);
+          p.watered = true; p.progress = Math.min(1, p.progress + 0.34);
           if (p.progress >= 1) p.state = 'ready';
           this.spawnParticles(p.x, p.y - 8, '#64c8ff', 7);
           audio.playWater();
@@ -1412,7 +1570,6 @@ export class MobileFarmGame {
       }
     }
 
-    // 5. Animals
     for (const a of this.animals) {
       if (Math.hypot(x - a.x, y - (a.y - 12)) < 30) {
         a.loveTimer = 1.4;
@@ -1423,11 +1580,9 @@ export class MobileFarmGame {
       }
     }
 
-    // 6. Workers
     for (const w of this.workers) {
-      if (Math.hypot(x - w.x, y - (w.y - 16)) < 28) {
-        w.expression = 'expr_love';
-        w.expressionTimer = 1.2;
+      if (!w.resting && Math.hypot(x - w.x, y - (w.y - 16)) < 28) {
+        w.expression = 'expr_love'; w.expressionTimer = 1.2;
         this.spawnParticles(w.x, w.y - 24, '#ffe066', 5);
         audio.playPet();
         return true;
@@ -1437,13 +1592,12 @@ export class MobileFarmGame {
     return false;
   }
 
-  // --- Fullscreen 2D Top-Down Rendering with Y-Sorting ---
+  // --- Fullscreen 2D Top-Down Rendering with Night Lighting ---
   render() {
     const ctx = this.ctx;
     const season = this.getSeason();
     const night = this.getNightFactor();
 
-    // Base meadow color
     let meadow = '#7cc462';
     let meadowDark = '#6ab052';
     if (season.id === 'autumn') { meadow = '#c9a65b'; meadowDark = '#b38f46'; }
@@ -1458,11 +1612,10 @@ export class MobileFarmGame {
     ctx.translate(-Math.round(this.camX), -Math.round(this.camY));
     ctx.imageSmoothingEnabled = false;
 
-    // 1. Valley meadow floor
+    // 1. Valley floor & seasonal meadow tufts
     ctx.fillStyle = meadow;
     ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
-    // Subtle grass texture patches & tiny meadow flowers
     for (const t of GRASS_TUFTS) {
       ctx.fillStyle = meadowDark;
       ctx.fillRect(t.x, t.y, 12, 4);
@@ -1476,25 +1629,24 @@ export class MobileFarmGame {
       }
     }
 
-    // 2. Cozy dirt pathways connecting zones
-    this.drawDirtPaths(ctx);
+    // 2. Dirt roads connecting all sectors
+    this.drawDirtPaths(ctx, season);
 
-    // 3. Pasture ground & fences
-    this.drawPastureGround(ctx);
+    // 3. Dedicated Animal Sectors (seasonal grounds + fences + mud/hay details)
+    this.drawAnimalSectorsGround(ctx, season);
 
-    // 4. Field plowed border & fences
-    this.drawFieldBorder(ctx);
+    // 4. Fenced 4x4 Garden
+    this.drawFieldBorder(ctx, season);
 
-    // 5. Pond water (locked = shallow spring meadow, unlocked = full pond + pier)
+    // 5. Pond water
     this.drawPondWater(ctx);
 
-    // 6. Plots (soil + crops/weeds)
+    // 6. Plots
     this.drawPlots(ctx);
 
-    // 7. Y-Sorted World Entities (trees, buildings, crate, animals, workers, guard, visitors, drops)
+    // 7. Y-Sorted World Entities
     const renderList = [];
 
-    // Border trees
     const treeFrame = this.time * (this.isRaining ? 3.8 : 2.2);
     for (let i = 0; i < BORDER_TREES.length; i++) {
       const tr = BORDER_TREES[i];
@@ -1510,7 +1662,6 @@ export class MobileFarmGame {
       });
     }
 
-    // Mushrooms & scattered rocks/wood props
     for (let i = 0; i < DECOR_MUSHROOMS.length; i++) {
       const m = DECOR_MUSHROOMS[i];
       renderList.push({
@@ -1518,6 +1669,7 @@ export class MobileFarmGame {
         draw: () => drawStripFrame(ctx, assets.get(m.key), this.time * 2.4 + i, 4, m.x, m.y + 4, 1.7, false)
       });
     }
+
     for (const pr of DECOR_PROPS) {
       renderList.push({
         y: pr.y,
@@ -1531,41 +1683,44 @@ export class MobileFarmGame {
       });
     }
 
-    // Cozy Stone Well in the village square
-    renderList.push({
-      y: ZONES.well.y + 6,
-      draw: () => this.drawWell(ctx, ZONES.well.x, ZONES.well.y, season)
-    });
+    // Animal sector shelters (Coop, Barn, Sheep Shelter, Pig Trough)
+    renderList.push({ y: ZONES.animalZones.chicken.y + 38, draw: () => this.drawCoopShelter(ctx, ZONES.animalZones.chicken, season) });
+    renderList.push({ y: ZONES.animalZones.cow.y + 42, draw: () => this.drawCowShelter(ctx, ZONES.animalZones.cow, season) });
+    renderList.push({ y: ZONES.animalZones.sheep.y + 38, draw: () => this.drawSheepShelter(ctx, ZONES.animalZones.sheep, season) });
+    renderList.push({ y: ZONES.animalZones.pig.y + 38, draw: () => this.drawPigShelter(ctx, ZONES.animalZones.pig, season) });
 
-    // Cottage
-    if (this.state.upgrades.cottage) {
+    // Village Cottages (always 1 cozy farmhouse + 2nd cabin when cottage upgrade or 3+ helpers!)
+    const restingAt1 = this.workers.some((w) => w.resting && w.home === ZONES.cottage1) || this.keepers.some((k) => k.resting && k.home === ZONES.cottage1);
+    const restingAt2 = this.workers.some((w) => w.resting && w.home === ZONES.cottage2) || this.keepers.some((k) => k.resting && k.home === ZONES.cottage2);
+
+    renderList.push({
+      y: ZONES.cottage1.y + 10,
+      draw: () => this.drawCottage(ctx, ZONES.cottage1.x, ZONES.cottage1.y, night, season, restingAt1, true)
+    });
+    if (this.state.upgrades.cottage || this.state.helperCount >= 3) {
       renderList.push({
-        y: ZONES.cottage.y + 10,
-        draw: () => this.drawCottage(ctx, ZONES.cottage.x, ZONES.cottage.y, night, season)
+        y: ZONES.cottage2.y + 10,
+        draw: () => this.drawCottage(ctx, ZONES.cottage2.x, ZONES.cottage2.y, night, season, restingAt2, Boolean(this.state.upgrades.cottage))
       });
     }
 
-    // Windmill
+    // Well, Windmill, Campfire, Crate
+    renderList.push({ y: ZONES.well.y + 6, draw: () => this.drawWell(ctx, ZONES.well.x, ZONES.well.y, season) });
     if (this.state.upgrades.windmill) {
+      renderList.push({ y: ZONES.windmill.y + 10, draw: () => this.drawWindmill(ctx, ZONES.windmill.x, ZONES.windmill.y, season) });
+    }
+    renderList.push({ y: ZONES.campfire.y, draw: () => this.drawCampfire(ctx, ZONES.campfire.x, ZONES.campfire.y, night, season) });
+    renderList.push({ y: ZONES.crate.y, draw: () => this.drawCrate(ctx, ZONES.crate.x, ZONES.crate.y) });
+
+    // Wooden Lampposts across the map
+    for (const lamp of LAMPS) {
       renderList.push({
-        y: ZONES.windmill.y + 10,
-        draw: () => this.drawWindmill(ctx, ZONES.windmill.x, ZONES.windmill.y, season)
+        y: lamp.y,
+        draw: () => this.drawLamppost(ctx, lamp.x, lamp.y, night)
       });
     }
 
-    // Campfire
-    renderList.push({
-      y: ZONES.campfire.y,
-      draw: () => this.drawCampfire(ctx, ZONES.campfire.x, ZONES.campfire.y, night, season)
-    });
-
-    // Shipping Crate
-    renderList.push({
-      y: ZONES.crate.y,
-      draw: () => this.drawCrate(ctx, ZONES.crate.x, ZONES.crate.y)
-    });
-
-    // Pond ducks, animated coracle boat & fisher
+    // Pond boat, ducks & fisher
     if (this.state.upgrades.pond) {
       renderList.push({
         y: ZONES.pond.y + 28,
@@ -1575,15 +1730,9 @@ export class MobileFarmGame {
         }
       });
       for (const d of this.ducks) {
-        renderList.push({
-          y: d.y,
-          draw: () => drawStripFrame(ctx, assets.get('animal_duck'), d.animTime * 5, 4, d.x, d.y + 4, 1.85, !d.facingLeft)
-        });
+        renderList.push({ y: d.y, draw: () => drawStripFrame(ctx, assets.get('animal_duck'), d.animTime * 5, 4, d.x, d.y + 4, 1.85, !d.facingLeft) });
       }
-      renderList.push({
-        y: ZONES.pier.y + 2,
-        draw: () => this.drawFisher(ctx, ZONES.pier.x - 10, ZONES.pier.y)
-      });
+      renderList.push({ y: ZONES.pier.y + 2, draw: () => this.drawFisher(ctx, ZONES.pier.x - 10, ZONES.pier.y) });
     }
 
     // Animals
@@ -1602,11 +1751,21 @@ export class MobileFarmGame {
       });
     }
 
-    // Workers
+    // Workers (hidden while resting inside cottage)
     for (const w of this.workers) {
+      if (w.resting) continue;
       renderList.push({
         y: w.y,
         draw: () => this.drawHuman(ctx, w.x, w.y, w.anim, w.animTime, w.hair, w.facingLeft, 2.0, w.carryingCrop, w.expression)
+      });
+    }
+
+    // Dedicated Sector Keepers (hidden while resting inside cottage)
+    for (const k of this.keepers) {
+      if (k.resting) continue;
+      renderList.push({
+        y: k.y,
+        draw: () => this.drawHuman(ctx, k.x, k.y, k.anim, k.animTime, k.hair, k.facingLeft, 1.95, null, k.expression)
       });
     }
 
@@ -1620,72 +1779,104 @@ export class MobileFarmGame {
 
     // Visitors
     for (const v of this.visitors) {
-      renderList.push({
-        y: v.y,
-        draw: () => this.drawVisitor(ctx, v)
-      });
+      renderList.push({ y: v.y, draw: () => this.drawVisitor(ctx, v) });
     }
 
     // Drops
     for (const d of this.drops) {
-      renderList.push({
-        y: d.floorY + 2,
-        draw: () => this.drawDrop(ctx, d)
-      });
+      renderList.push({ y: d.floorY + 2, draw: () => this.drawDrop(ctx, d) });
     }
 
     renderList.sort((a, b) => a.y - b.y);
     for (const item of renderList) item.draw();
 
-    // 8. Flying Birds (high altitude with ground shadow far below, cropping built-in ground shadow), Weather VFX, Particles, Floating Texts
+    // 8. Flying Birds & Weather VFX
     const birdImg = assets.get('animal_bird');
-    for (const b of this.birds) {
-      this.drawFlyingBird(ctx, birdImg, b);
-    }
-
+    for (const b of this.birds) this.drawFlyingBird(ctx, birdImg, b);
     this.drawWeatherVfx(ctx);
     this.drawParticles(ctx);
     this.drawFloatingTexts(ctx);
 
     ctx.restore();
 
-    // 9. Atmospheric Day/Sunset/Night tint overlay (soft & cozy)
+    // 9. Atmospheric Night Tint + Warm Glowing Lantern Halos on top!
     if (night > 0.05) {
       ctx.fillStyle = night > 0.55
-        ? `rgba(18, 28, 62, ${(night - 0.35) * 0.42})`
+        ? `rgba(14, 22, 54, ${(night - 0.3) * 0.48})`
         : `rgba(218, 120, 56, ${night * 0.22})`;
       ctx.fillRect(0, 0, this.viewW, this.viewH);
+
+      if (night > 0.25) {
+        ctx.save();
+        ctx.scale(this.zoom, this.zoom);
+        ctx.translate(-Math.round(this.camX), -Math.round(this.camY));
+        ctx.globalCompositeOperation = 'lighter';
+
+        const drawLightHalo = (lx, ly, radius, intensity) => {
+          const g = ctx.createRadialGradient(lx, ly, 2, lx, ly, radius);
+          g.addColorStop(0, `rgba(255, 210, 110, ${0.42 * intensity})`);
+          g.addColorStop(0.5, `rgba(255, 175, 70, ${0.18 * intensity})`);
+          g.addColorStop(1, 'rgba(255, 160, 50, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(lx, ly, radius, 0, Math.PI * 2);
+          ctx.fill();
+        };
+
+        const flicker = 0.92 + 0.08 * Math.sin(this.time * 9);
+        for (const lamp of LAMPS) {
+          drawLightHalo(lamp.x, lamp.y - 26, 72, night * flicker);
+        }
+        drawLightHalo(ZONES.campfire.x, ZONES.campfire.y - 6, 86, night * flicker);
+        drawLightHalo(ZONES.cottage1.x + 16, ZONES.cottage1.y - 22, 52, night);
+        if (this.state.upgrades.cottage || this.state.helperCount >= 3) {
+          drawLightHalo(ZONES.cottage2.x + 16, ZONES.cottage2.y - 22, 52, night);
+        }
+        ctx.restore();
+      }
     }
   }
 
-  drawDirtPaths(ctx) {
-    ctx.strokeStyle = '#d4ad72';
+  drawDirtPaths(ctx, season) {
+    const borderCol = season.id === 'winter' ? '#b8c8d4' : '#d4ad72';
+    const innerCol = season.id === 'winter' ? '#d4dfe6' : '#e7ca98';
+    ctx.strokeStyle = borderCol;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 34;
     ctx.beginPath();
-    // Main village avenue (Windmill -> Cottage -> Well -> Crate -> Pond path)
-    ctx.moveTo(155, 278);
-    ctx.lineTo(750, 278);
-    // Branch down to Pasture gate
-    ctx.moveTo(235, 278);
-    ctx.lineTo(235, 405);
-    // Branch down to Fenced Garden gate
-    ctx.moveTo(564, 278);
-    ctx.lineTo(564, 330);
-    // East trail down to Pond Pier
-    ctx.moveTo(748, 278);
-    ctx.lineTo(748, 440);
-    ctx.lineTo(780, 440);
+    // Main village avenue
+    ctx.moveTo(150, 275);
+    ctx.lineTo(955, 275);
+    // West avenue down to Galinheiro and Pasto das Vacas
+    ctx.moveTo(228, 275);
+    ctx.lineTo(228, 345);
+    ctx.moveTo(395, 275);
+    ctx.lineTo(395, 650);
+    ctx.lineTo(242, 650);
+    ctx.lineTo(242, 600);
+    // South road connecting Aprisco das Ovelhas and Curral dos Porcos
+    ctx.moveTo(395, 650);
+    ctx.lineTo(908, 650);
+    ctx.moveTo(580, 650);
+    ctx.lineTo(580, 695);
+    ctx.moveTo(908, 650);
+    ctx.lineTo(908, 695);
+    // Garden gate branch
+    ctx.moveTo(654, 275);
+    ctx.lineTo(654, 327);
+    // Pond pier branch
+    ctx.moveTo(955, 275);
+    ctx.lineTo(955, 440);
+    ctx.lineTo(1020, 440);
     ctx.stroke();
 
-    ctx.strokeStyle = '#e7ca98';
+    ctx.strokeStyle = innerCol;
     ctx.lineWidth = 22;
     ctx.stroke();
   }
 
   drawWoodenFenceBox(ctx, x, y, w, h, gateX = null, gateW = 46) {
-    // Ground shadow under fence
     ctx.strokeStyle = 'rgba(0,0,0,0.16)';
     ctx.lineWidth = 5;
     ctx.strokeRect(x, y + 3, w, h);
@@ -1693,31 +1884,22 @@ export class MobileFarmGame {
     const drawRail = (x1, y1, x2, y2) => {
       ctx.strokeStyle = '#6b4322';
       ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
       ctx.strokeStyle = '#b07b47';
       ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1 - 1);
-      ctx.lineTo(x2, y2 - 1);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x1, y1 - 1); ctx.lineTo(x2, y2 - 1); ctx.stroke();
     };
 
-    // Top rail (with optional open gate gap)
     if (gateX !== null) {
       drawRail(x, y, gateX - gateW / 2, y);
       drawRail(gateX + gateW / 2, y, x + w, y);
     } else {
       drawRail(x, y, x + w, y);
     }
-    // Bottom, Left, Right rails
     drawRail(x, y + h, x + w, y + h);
     drawRail(x, y, x, y + h);
     drawRail(x + w, y, x + w, y + h);
 
-    // Fence posts
     const drawPost = (px, py) => {
       ctx.fillStyle = '#5c381c';
       ctx.fillRect(Math.round(px - 4), Math.round(py - 9), 8, 15);
@@ -1741,28 +1923,154 @@ export class MobileFarmGame {
     }
   }
 
-  drawPastureGround(ctx) {
-    const p = ZONES.pasture;
-    ctx.fillStyle = 'rgba(98, 168, 76, 0.52)';
-    ctx.beginPath();
-    ctx.roundRect(p.x, p.y, p.w, p.h, 12);
-    ctx.fill();
-    this.drawWoodenFenceBox(ctx, p.x, p.y, p.w, p.h, p.x + p.w / 2, 46);
+  drawAnimalSectorsGround(ctx, season) {
+    const isWinter = season.id === 'winter';
+    const isAutumn = season.id === 'autumn';
+
+    // 1. Galinheiro (straw & warm dirt)
+    const ch = ZONES.animalZones.chicken;
+    ctx.fillStyle = isWinter ? 'rgba(210, 224, 232, 0.72)' : 'rgba(214, 184, 118, 0.45)';
+    ctx.beginPath(); ctx.roundRect(ch.x, ch.y, ch.w, ch.h, 12); ctx.fill();
+    // Little straw flecks
+    ctx.fillStyle = '#e9c46a';
+    for (let i = 0; i < 8; i++) {
+      ctx.fillRect(ch.x + 28 + (i * 23) % (ch.w - 50), ch.y + 58 + (i * 37) % (ch.h - 75), 9, 3);
+    }
+    this.drawWoodenFenceBox(ctx, ch.x, ch.y, ch.w, ch.h, ch.x + ch.w / 2, 46);
+
+    // 2. Pasto das Vacas (seasonal lush grass / autumn / snow!)
+    const cw = ZONES.animalZones.cow;
+    ctx.fillStyle = isWinter
+      ? 'rgba(226, 240, 248, 0.85)'
+      : isAutumn
+        ? 'rgba(186, 148, 72, 0.45)'
+        : 'rgba(104, 174, 80, 0.42)';
+    ctx.beginPath(); ctx.roundRect(cw.x, cw.y, cw.w, cw.h, 12); ctx.fill();
+    this.drawWoodenFenceBox(ctx, cw.x, cw.y, cw.w, cw.h, cw.x + cw.w / 2, 46);
+
+    // 3. Aprisco das Ovelhas (soft clover / winter frost)
+    const sh = ZONES.animalZones.sheep;
+    ctx.fillStyle = isWinter
+      ? 'rgba(224, 238, 246, 0.85)'
+      : isAutumn
+        ? 'rgba(194, 160, 88, 0.42)'
+        : 'rgba(116, 184, 92, 0.4)';
+    ctx.beginPath(); ctx.roundRect(sh.x, sh.y, sh.w, sh.h, 12); ctx.fill();
+    this.drawWoodenFenceBox(ctx, sh.x, sh.y, sh.w, sh.h, sh.x + sh.w / 2, 46);
+
+    // 4. Curral dos Porcos (dirt + cozy mud puddle!)
+    const pg = ZONES.animalZones.pig;
+    ctx.fillStyle = isWinter ? 'rgba(188, 198, 206, 0.65)' : 'rgba(156, 114, 72, 0.45)';
+    ctx.beginPath(); ctx.roundRect(pg.x, pg.y, pg.w, pg.h, 12); ctx.fill();
+    // Mud puddle
+    ctx.fillStyle = '#7c5334';
+    ctx.beginPath(); ctx.ellipse(pg.x + 150, pg.y + 115, 42, 24, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#946542';
+    ctx.beginPath(); ctx.ellipse(pg.x + 146, pg.y + 112, 28, 15, 0, 0, Math.PI * 2); ctx.fill();
+    this.drawWoodenFenceBox(ctx, pg.x, pg.y, pg.w, pg.h, pg.x + pg.w / 2, 46);
   }
 
-  drawFieldBorder(ctx) {
+  drawCoopShelter(ctx, z, season) {
+    const x = z.x + 48;
+    const y = z.y + 38;
+    ctx.fillStyle = '#c89660';
+    ctx.fillRect(x - 22, y - 22, 44, 24);
+    ctx.fillStyle = '#5c381c';
+    ctx.fillRect(x - 6, y - 10, 12, 12); // chicken door
+    ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#b84a39';
+    ctx.beginPath();
+    ctx.moveTo(x - 27, y - 20);
+    ctx.lineTo(x, y - 36);
+    ctx.lineTo(x + 27, y - 20);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  drawCowShelter(ctx, z, season) {
+    const x = z.x + 56;
+    const y = z.y + 42;
+    // Open wooden barn shelter + water trough
+    ctx.fillStyle = '#8b5a2b';
+    ctx.fillRect(x - 26, y - 26, 6, 28);
+    ctx.fillRect(x + 20, y - 26, 6, 28);
+    ctx.fillStyle = '#a06a38';
+    ctx.fillRect(x - 26, y - 26, 52, 8);
+    ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#a83c2d';
+    ctx.beginPath();
+    ctx.moveTo(x - 32, y - 22);
+    ctx.lineTo(x, y - 40);
+    ctx.lineTo(x + 32, y - 22);
+    ctx.closePath();
+    ctx.fill();
+    // Water trough
+    ctx.fillStyle = '#6b4322';
+    ctx.fillRect(z.x + 150, z.y + 26, 38, 16);
+    ctx.fillStyle = '#5bbce6';
+    ctx.fillRect(z.x + 154, z.y + 29, 30, 10);
+  }
+
+  drawSheepShelter(ctx, z, season) {
+    // Golden hay bales + small shelter
+    const x = z.x + 52;
+    const y = z.y + 38;
+    ctx.fillStyle = '#e0b34c';
+    ctx.fillRect(x - 22, y - 14, 24, 16);
+    ctx.fillRect(x + 6, y - 12, 22, 14);
+    ctx.strokeStyle = '#9c711c';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x - 22, y - 14, 24, 16);
+    ctx.strokeRect(x + 6, y - 12, 22, 14);
+    if (season.id === 'winter') {
+      ctx.fillStyle = '#edf6fa';
+      ctx.fillRect(x - 22, y - 14, 24, 4);
+      ctx.fillRect(x + 6, y - 12, 22, 4);
+    }
+  }
+
+  drawPigShelter(ctx, z, _season) {
+    // Wooden feeding trough
+    const x = z.x + 54;
+    const y = z.y + 34;
+    ctx.fillStyle = '#6b4322';
+    ctx.fillRect(x - 22, y - 8, 44, 15);
+    ctx.fillStyle = '#c89b62';
+    ctx.fillRect(x - 18, y - 5, 36, 9);
+  }
+
+  drawLamppost(ctx, x, y, night) {
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 2, 6, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wooden post
+    ctx.fillStyle = '#5c381c';
+    ctx.fillRect(x - 2, y - 28, 4, 30);
+    ctx.fillStyle = '#8b5e34';
+    ctx.fillRect(x - 1, y - 27, 2, 28);
+    // Cross arm & lantern box
+    ctx.fillStyle = '#5c381c';
+    ctx.fillRect(x - 6, y - 28, 12, 3);
+    ctx.fillStyle = '#3d2817';
+    ctx.fillRect(x - 4, y - 25, 8, 9);
+    // Glowing amber lantern at night/sunset
+    ctx.fillStyle = night > 0.2 ? '#ffe066' : '#c9d6df';
+    ctx.fillRect(x - 2, y - 23, 4, 5);
+  }
+
+  drawFieldBorder(ctx, season) {
     const f = ZONES.fieldOrigin;
     const fx = f.x - 42;
     const fy = f.y - 38;
     const fw = f.cols * f.spacingX + 18;
     const fh = 4 * f.spacingY + 18;
-    ctx.fillStyle = 'rgba(164, 122, 74, 0.24)';
+    ctx.fillStyle = season.id === 'winter' ? 'rgba(182, 202, 214, 0.35)' : 'rgba(164, 122, 74, 0.24)';
     ctx.beginPath();
     ctx.roundRect(fx, fy, fw, fh, 12);
     ctx.fill();
     this.drawWoodenFenceBox(ctx, fx, fy, fw, fh, fx + fw / 2, 52);
 
-    // Cute wooden sign post beside garden gate
+    // Cute sign post beside gate
     const sx = fx + fw / 2 + 38;
     const sy = fy - 4;
     ctx.fillStyle = '#6b4322';
@@ -1776,75 +2084,41 @@ export class MobileFarmGame {
 
   drawWell(ctx, wx, wy, season) {
     ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.beginPath();
-    ctx.ellipse(wx, wy + 5, 19, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Stone base
+    ctx.beginPath(); ctx.ellipse(wx, wy + 5, 19, 7, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#8b939c';
-    ctx.beginPath();
-    ctx.ellipse(wx, wy, 16, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(wx, wy, 16, 10, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#adb5bd';
-    ctx.beginPath();
-    ctx.ellipse(wx, wy - 4, 15, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Water inside well
+    ctx.beginPath(); ctx.ellipse(wx, wy - 4, 15, 8, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#4ea8de';
-    ctx.beginPath();
-    ctx.ellipse(wx, wy - 4, 10, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Wooden roof posts & roof
+    ctx.beginPath(); ctx.ellipse(wx, wy - 4, 10, 5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#6b4322';
     ctx.fillRect(wx - 13, wy - 28, 3, 24);
     ctx.fillRect(wx + 10, wy - 28, 3, 24);
     ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#b85d3b';
-    ctx.beginPath();
-    ctx.moveTo(wx - 18, wy - 24);
-    ctx.lineTo(wx, wy - 38);
-    ctx.lineTo(wx + 18, wy - 24);
-    ctx.closePath();
-    ctx.fill();
+    ctx.beginPath(); ctx.moveTo(wx - 18, wy - 24); ctx.lineTo(wx, wy - 38); ctx.lineTo(wx + 18, wy - 24); ctx.closePath(); ctx.fill();
   }
 
   drawPondWater(ctx) {
     const pond = ZONES.pond;
     if (!this.state.upgrades.pond) {
-      // Locked pond hint: small clear spring puddle
       ctx.fillStyle = 'rgba(90, 175, 215, 0.35)';
-      ctx.beginPath();
-      ctx.ellipse(pond.x, pond.y, 46, 30, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.ellipse(pond.x, pond.y, 46, 30, 0, 0, Math.PI * 2); ctx.fill();
       return;
     }
 
-    // Sandy bank
     ctx.fillStyle = '#e5cb9a';
-    ctx.beginPath();
-    ctx.ellipse(pond.x, pond.y, pond.rx + 12, pond.ry + 10, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Deep water
+    ctx.beginPath(); ctx.ellipse(pond.x, pond.y, pond.rx + 12, pond.ry + 10, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#368fc0';
-    ctx.beginPath();
-    ctx.ellipse(pond.x, pond.y, pond.rx, pond.ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Bright inner water
+    ctx.beginPath(); ctx.ellipse(pond.x, pond.y, pond.rx, pond.ry, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#5bbce6';
-    ctx.beginPath();
-    ctx.ellipse(pond.x, pond.y - 3, pond.rx - 14, pond.ry - 12, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(pond.x, pond.y - 3, pond.rx - 14, pond.ry - 12, 0, 0, Math.PI * 2); ctx.fill();
 
-    // Animated water ripples
     ctx.fillStyle = 'rgba(255,255,255,0.42)';
     const sx1 = pond.x - 24 + Math.sin(this.time * 2.1) * 10;
     const sx2 = pond.x + 28 + Math.cos(this.time * 1.8) * 10;
     ctx.fillRect(Math.round(sx1), pond.y - 18, 22, 3);
     ctx.fillRect(Math.round(sx2), pond.y + 24, 18, 3);
 
-    // Wooden fishing pier
     ctx.fillStyle = '#7b502a';
     ctx.fillRect(ZONES.pier.x - 28, ZONES.pier.y - 14, 56, 28);
     ctx.fillStyle = '#b48050';
@@ -1884,9 +2158,7 @@ export class MobileFarmGame {
           glow.addColorStop(0, 'rgba(255, 232, 102, 0.6)');
           glow.addColorStop(1, 'rgba(255, 232, 102, 0)');
           ctx.fillStyle = glow;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y - 6, 22, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.beginPath(); ctx.arc(p.x, p.y - 6, 22, 0, Math.PI * 2); ctx.fill();
         }
         if (cropImg) {
           const scale = 2.5;
@@ -1908,83 +2180,53 @@ export class MobileFarmGame {
     }
   }
 
-  drawCottage(ctx, cx, cy, night, season) {
+  drawCottage(ctx, cx, cy, night, season, someoneResting, hasSmoke) {
     ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + 6, 36, 12, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx, cy + 6, 36, 12, 0, 0, Math.PI * 2); ctx.fill();
 
-    // Chimney + smoke
     ctx.fillStyle = '#8b6f5c';
     ctx.fillRect(cx + 14, cy - 64, 9, 20);
-    drawStripFrame(ctx, assets.get('smoke'), this.time * 9, 30, cx + 19, cy - 60, 1.4, false);
+    if (hasSmoke || someoneResting) {
+      drawStripFrame(ctx, assets.get('smoke'), this.time * 9, 30, cx + 19, cy - 60, 1.4, false);
+    }
 
-    // House walls
     ctx.fillStyle = '#ecd7b0';
     ctx.fillRect(cx - 28, cy - 42, 56, 44);
     ctx.fillStyle = '#c8a878';
     ctx.fillRect(cx - 28, cy - 42, 7, 44);
     ctx.fillStyle = '#7b4f2e';
     ctx.fillRect(cx - 7, cy - 20, 14, 22);
-    ctx.fillStyle = night > 0.35 ? '#ffd166' : '#7ec8e3';
+    ctx.fillStyle = night > 0.3 || someoneResting ? '#ffd166' : '#7ec8e3';
     ctx.fillRect(cx + 11, cy - 30, 10, 10);
     ctx.strokeStyle = '#6b4322';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(cx + 11, cy - 30, 10, 10);
 
-    if (night > 0.35) {
-      const grad = ctx.createRadialGradient(cx + 16, cy - 25, 2, cx + 16, cy - 25, 28);
-      grad.addColorStop(0, `rgba(255, 209, 102, ${0.48 * night})`);
-      grad.addColorStop(1, 'rgba(255, 209, 102, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(cx + 16, cy - 25, 28, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
     ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#c44d3c';
-    ctx.beginPath();
-    ctx.moveTo(cx - 34, cy - 40);
-    ctx.lineTo(cx, cy - 64);
-    ctx.lineTo(cx + 34, cy - 40);
-    ctx.closePath();
-    ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx - 34, cy - 40); ctx.lineTo(cx, cy - 64); ctx.lineTo(cx + 34, cy - 40); ctx.closePath(); ctx.fill();
+
+    // Gentle floating Zzz when farmers are sleeping inside at night
+    if (someoneResting) {
+      const bob = Math.sin(this.time * 3) * 4;
+      ctx.font = 'bold 12px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fff9d6';
+      ctx.fillText('💤', Math.round(cx - 12), Math.round(cy - 68 + bob));
+    }
   }
 
   drawWindmill(ctx, mx, my, season) {
     ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.beginPath();
-    ctx.ellipse(mx, my + 6, 24, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#d9c5a0';
-    ctx.fillRect(mx - 15, my - 60, 30, 62);
-    ctx.fillStyle = '#b99d73';
-    ctx.fillRect(mx - 15, my - 60, 6, 62);
-    ctx.fillStyle = '#7b5539';
-    ctx.fillRect(mx - 6, my - 20, 12, 22);
+    ctx.beginPath(); ctx.ellipse(mx, my + 6, 24, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#d9c5a0'; ctx.fillRect(mx - 15, my - 60, 30, 62);
+    ctx.fillStyle = '#b99d73'; ctx.fillRect(mx - 15, my - 60, 6, 62);
+    ctx.fillStyle = '#7b5539'; ctx.fillRect(mx - 6, my - 20, 12, 22);
     ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#c44d3c';
-    ctx.beginPath();
-    ctx.moveTo(mx - 20, my - 58);
-    ctx.lineTo(mx, my - 76);
-    ctx.lineTo(mx + 20, my - 58);
-    ctx.closePath();
-    ctx.fill();
-
+    ctx.beginPath(); ctx.moveTo(mx - 20, my - 58); ctx.lineTo(mx, my - 76); ctx.lineTo(mx + 20, my - 58); ctx.closePath(); ctx.fill();
     drawStripFrame(ctx, assets.get('windmill'), this.time * (this.isRaining ? 9 : 6), 9, mx, my - 12, 1.0, false);
   }
 
-  drawCampfire(ctx, fx, fy, night, season) {
-    if (night > 0.2 || season.id === 'winter') {
-      const strength = Math.max(night, season.id === 'winter' ? 0.5 : 0);
-      const glow = ctx.createRadialGradient(fx, fy - 6, 4, fx, fy - 6, 48);
-      glow.addColorStop(0, `rgba(255, 165, 60, ${0.5 * strength})`);
-      glow.addColorStop(1, 'rgba(255, 165, 60, 0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(fx, fy - 6, 48, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  drawCampfire(ctx, fx, fy, _night, _season) {
     drawStripFrame(ctx, assets.get('fire'), this.time * 7, 4, fx, fy + 4, 2.2, false);
   }
 
@@ -2016,13 +2258,10 @@ export class MobileFarmGame {
   drawHuman(ctx, x, y, anim, animTime, hair, facingLeft, scale, carryingCrop, expression) {
     const cfg = HUMAN_ANIMS[anim] || HUMAN_ANIMS.idle;
     const frame = animTime * cfg.fps;
-    // Measured exact feet pixel in 96x64 strip: feetY=38 -> bottomGap=25px
     const drawY = y + 25.5 * scale;
 
     ctx.fillStyle = 'rgba(0,0,0,0.24)';
-    ctx.beginPath();
-    ctx.ellipse(x, y, 8.5, 3.2, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, y, 8.5, 3.2, 0, 0, Math.PI * 2); ctx.fill();
 
     drawStripFrame(ctx, assets.get(`human_base_${anim}`), frame, cfg.frames, x, drawY, scale, facingLeft);
     drawStripFrame(ctx, assets.get(`human_${hair}_${anim}`), frame, cfg.frames, x, drawY, scale, facingLeft);
@@ -2045,7 +2284,6 @@ export class MobileFarmGame {
     if (!img) return;
     const totalFrames = 4;
     const fw = img.width / totalFrames;
-    // Crop bottom 3px of built-in ground shadow from the 16px frame so bird looks truly airborne
     const cropH = Math.max(1, img.height - 3);
     const fi = Math.floor(b.animTime * 9) % totalFrames;
     const scale = 1.75;
@@ -2053,27 +2291,14 @@ export class MobileFarmGame {
     const dh = cropH * scale;
     const hover = Math.sin(this.time * 8 + b.x * 0.04) * 5;
 
-    // Ground shadow cast far below to convey flying height
     ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
-    ctx.beginPath();
-    ctx.ellipse(b.x, b.y + 42, 8, 3, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(b.x, b.y + 42, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
 
     ctx.save();
     ctx.translate(Math.round(b.x), Math.round(b.y + hover));
     if (b.vx > 0) ctx.scale(-1, 1);
     ctx.rotate(-0.12);
-    ctx.drawImage(
-      img,
-      Math.floor(fi * fw),
-      0,
-      Math.floor(fw),
-      cropH,
-      Math.round(-dw / 2),
-      Math.round(-dh / 2),
-      Math.round(dw),
-      Math.round(dh)
-    );
+    ctx.drawImage(img, Math.floor(fi * fw), 0, Math.floor(fw), cropH, Math.round(-dw / 2), Math.round(-dh / 2), Math.round(dw), Math.round(dh));
     ctx.restore();
   }
 
@@ -2086,14 +2311,10 @@ export class MobileFarmGame {
       aura.addColorStop(0, 'rgba(199, 125, 255, 0.5)');
       aura.addColorStop(1, 'rgba(199, 125, 255, 0)');
       ctx.fillStyle = aura;
-      ctx.beginPath();
-      ctx.arc(v.x, v.y - 14, 32, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(v.x, v.y - 14, 32, 0, Math.PI * 2); ctx.fill();
     }
     ctx.fillStyle = 'rgba(0,0,0,0.24)';
-    ctx.beginPath();
-    ctx.ellipse(v.x, v.y, v.isBoss ? 13 : 8.5, v.isBoss ? 4.5 : 3.2, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(v.x, v.y, v.isBoss ? 13 : 8.5, v.isBoss ? 4.5 : 3.2, 0, 0, Math.PI * 2); ctx.fill();
     drawStripFrame(ctx, img, v.animTime * cfg.fps, cfg.frames, v.x, v.y + 25.5 * v.scale, v.scale, v.facingLeft);
     if (v.state !== 'flee') {
       const bw = v.isBoss ? 46 : 30;
@@ -2112,9 +2333,7 @@ export class MobileFarmGame {
     const bob = Math.sin(this.time * 5 + d.bobOffset) * 2.5;
     const s = 2.2;
     ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.beginPath();
-    ctx.ellipse(d.x, d.floorY + 2, 9, 3.5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(d.x, d.floorY + 2, 9, 3.5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.drawImage(img, Math.round(d.x - (img.width * s) / 2), Math.round(d.y - img.height * s + bob), img.width * s, img.height * s);
   }
 
@@ -2123,27 +2342,18 @@ export class MobileFarmGame {
       ctx.strokeStyle = 'rgba(165, 224, 255, 0.58)';
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      for (const r of this.raindrops) {
-        ctx.moveTo(r.x, r.y);
-        ctx.lineTo(r.x - 2.5, r.y + r.len);
-      }
+      for (const r of this.raindrops) { ctx.moveTo(r.x, r.y); ctx.lineTo(r.x - 2.5, r.y + r.len); }
       ctx.stroke();
     }
     if (this.snowflakes.length > 0) {
       ctx.fillStyle = 'rgba(245, 250, 255, 0.85)';
-      for (const s of this.snowflakes) {
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      for (const s of this.snowflakes) { ctx.beginPath(); ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2); ctx.fill(); }
     }
     if (this.fireflies.length > 0) {
       for (const f of this.fireflies) {
         const pulse = 0.45 + 0.55 * Math.sin(this.time * 5 + f.phase);
         ctx.fillStyle = `rgba(255, 243, 130, ${pulse})`;
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, 2.8, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(f.x, f.y, 2.8, 0, Math.PI * 2); ctx.fill();
       }
     }
   }

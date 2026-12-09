@@ -201,7 +201,11 @@ function renderPanel() {
       guard: getUiIconPath('sword.png'),
       windmill: getUiIconPath('hammer.png'),
       cottage: getUiIconPath('hammer.png'),
-      pond: getUiIconPath('rod.png')
+      pond: getUiIconPath('rod.png'),
+      keeperChicken: getUiIconPath('playercount.png'),
+      keeperCow: getUiIconPath('playercount.png'),
+      keeperSheep: getUiIconPath('playercount.png'),
+      keeperPig: getUiIconPath('playercount.png')
     };
 
     for (const def of UPGRADE_DEFS) {

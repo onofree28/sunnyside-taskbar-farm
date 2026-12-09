@@ -29,7 +29,11 @@ export function createDefaultState() {
       windmill: 0,
       cottage: 0,
       pond: 0,
-      guard: 0
+      guard: 0,
+      keeperChicken: 0,
+      keeperCow: 0,
+      keeperSheep: 0,
+      keeperPig: 0
     },
     animals: {
       chicken: 1,
