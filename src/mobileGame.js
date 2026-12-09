@@ -110,10 +110,31 @@ const DECOR_PROPS = [
   { x: 412, y: 765, key: 'drop_rock', scale: 1.7 }
 ];
 
-const GRASS_TUFTS = Array.from({ length: 68 }, (_, i) => ({
-  x: 75 + ((i * 211) % (WORLD_W - 150)),
-  y: 115 + ((i * 149) % (WORLD_H - 200)),
-  variant: i % 3
+const BERRY_BUSHES = [
+  { x: 108, y: 278 },
+  { x: 472, y: 175 },
+  { x: 762, y: 225 },
+  { x: 938, y: 215 },
+  { x: 378, y: 515 },
+  { x: 742, y: 560 },
+  { x: 1110, y: 615 },
+  { x: 365, y: 845 }
+];
+
+const TREE_STUMPS = [
+  { x: 190, y: 138 },
+  { x: 560, y: 145 },
+  { x: 878, y: 162 },
+  { x: 1165, y: 242 },
+  { x: 105, y: 518 },
+  { x: 745, y: 760 },
+  { x: 1085, y: 745 }
+];
+
+const MEADOW_FLOWERS = Array.from({ length: 44 }, (_, i) => ({
+  x: 85 + ((i * 197) % (WORLD_W - 170)),
+  y: 110 + ((i * 139) % (WORLD_H - 190)),
+  kind: i % 3
 }));
 
 export class MobileFarmGame {
@@ -1809,13 +1830,14 @@ export class MobileFarmGame {
     const season = this.getSeason();
     const night = this.getNightFactor();
 
-    let meadow = '#7cc462';
-    let meadowDark = '#6ab052';
-    if (season.id === 'autumn') { meadow = '#c9a65b'; meadowDark = '#b38f46'; }
-    else if (season.id === 'winter') { meadow = '#dcecf4'; meadowDark = '#c5dce8'; }
-    else if (season.id === 'summer') { meadow = '#87c95c'; meadowDark = '#74b54a'; }
+    let meadowA = '#63c74d';
+    let meadowB = '#59ba44';
+    let grassBlade = '#8be067';
+    if (season.id === 'autumn') { meadowA = '#cca554'; meadowB = '#bf9748'; grassBlade = '#e3c072'; }
+    else if (season.id === 'winter') { meadowA = '#dcecf4'; meadowB = '#cfe2ed'; grassBlade = '#ffffff'; }
+    else if (season.id === 'summer') { meadowA = '#6fd14b'; meadowB = '#64c242'; grassBlade = '#99eb6e'; }
 
-    ctx.fillStyle = meadow;
+    ctx.fillStyle = meadowA;
     ctx.fillRect(0, 0, this.viewW, this.viewH);
 
     ctx.save();
@@ -1823,22 +1845,41 @@ export class MobileFarmGame {
     ctx.translate(-Math.round(this.camX), -Math.round(this.camY));
     ctx.imageSmoothingEnabled = false;
 
-    // 1. Valley floor & seasonal meadow tufts
-    ctx.fillStyle = meadow;
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    // 1. Authentic Sunnyside World checkerboard pixel-art meadow (32x32 tiles)
+    const tile = 32;
+    const startCol = Math.max(0, Math.floor(this.camX / tile));
+    const endCol = Math.min(Math.ceil(WORLD_W / tile), Math.ceil((this.camX + this.viewW / this.zoom) / tile) + 1);
+    const startRow = Math.max(0, Math.floor(this.camY / tile));
+    const endRow = Math.min(Math.ceil(WORLD_H / tile), Math.ceil((this.camY + this.viewH / this.zoom) / tile) + 1);
 
-    for (const t of GRASS_TUFTS) {
-      ctx.fillStyle = meadowDark;
-      ctx.fillRect(t.x, t.y, 12, 4);
-      if (t.variant === 0) ctx.fillRect(t.x + 4, t.y - 3, 4, 3);
-      if (t.variant === 1) {
-        ctx.fillStyle = season.id === 'winter' ? '#ffffff' : '#ffe66d';
-        ctx.fillRect(t.x + 2, t.y - 2, 3, 3);
-      } else if (t.variant === 2 && season.id !== 'winter') {
-        ctx.fillStyle = '#ff9ebb';
-        ctx.fillRect(t.x + 6, t.y - 2, 3, 3);
+    for (let r = startRow; r < endRow; r++) {
+      for (let c = startCol; c < endCol; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? meadowA : meadowB;
+        ctx.fillRect(c * tile, r * tile, tile, tile);
       }
     }
+
+    // Crisp Sunnyside-style grass blades & white-yellow daisies
+    for (const fl of MEADOW_FLOWERS) {
+      if (fl.kind === 0) {
+        ctx.fillStyle = grassBlade;
+        ctx.fillRect(fl.x, fl.y, 4, 4);
+        ctx.fillRect(fl.x + 6, fl.y + 2, 4, 3);
+      } else if (season.id !== 'winter') {
+        // White daisy with golden center (just like the reference screenshots!)
+        ctx.fillStyle = '#3b251e';
+        ctx.fillRect(fl.x - 1, fl.y - 3, 6, 10);
+        ctx.fillRect(fl.x - 3, fl.y - 1, 10, 6);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(fl.x, fl.y - 2, 4, 8);
+        ctx.fillRect(fl.x - 2, fl.y, 8, 4);
+        ctx.fillStyle = fl.kind === 1 ? '#ffd13b' : '#ff8fab';
+        ctx.fillRect(fl.x, fl.y, 4, 4);
+      }
+    }
+
+    // Decorative stone wall along the north village edge
+    this.drawStoneWall(ctx, 195, 130, 560, 290, 52);
 
     // 2. Dirt roads connecting all sectors
     this.drawDirtPaths(ctx, season);
@@ -1894,6 +1935,14 @@ export class MobileFarmGame {
       });
     }
 
+    // Berry bushes & wooden tree stumps (Sunnyside World signature props!)
+    for (const bush of BERRY_BUSHES) {
+      renderList.push({ y: bush.y, draw: () => this.drawBerryBush(ctx, bush.x, bush.y, season) });
+    }
+    for (const st of TREE_STUMPS) {
+      renderList.push({ y: st.y, draw: () => this.drawTreeStump(ctx, st.x, st.y, season) });
+    }
+
     // Animal sector shelters (Coop, Barn, Sheep Shelter, Pig Trough)
     renderList.push({ y: ZONES.animalZones.chicken.y + 38, draw: () => this.drawCoopShelter(ctx, ZONES.animalZones.chicken, season) });
     renderList.push({ y: ZONES.animalZones.cow.y + 42, draw: () => this.drawCowShelter(ctx, ZONES.animalZones.cow, season) });
@@ -1906,12 +1955,12 @@ export class MobileFarmGame {
 
     renderList.push({
       y: ZONES.cottage1.y + 10,
-      draw: () => this.drawCottage(ctx, ZONES.cottage1.x, ZONES.cottage1.y, night, season, restingAt1, true)
+      draw: () => this.drawCottage(ctx, ZONES.cottage1.x, ZONES.cottage1.y, night, season, restingAt1, true, 'blue')
     });
     if (this.state.upgrades.cottage || this.state.helperCount >= 3) {
       renderList.push({
         y: ZONES.cottage2.y + 10,
-        draw: () => this.drawCottage(ctx, ZONES.cottage2.x, ZONES.cottage2.y, night, season, restingAt2, Boolean(this.state.upgrades.cottage))
+        draw: () => this.drawCottage(ctx, ZONES.cottage2.x, ZONES.cottage2.y, night, season, restingAt2, Boolean(this.state.upgrades.cottage), 'red')
       });
     }
 
@@ -2066,55 +2115,118 @@ export class MobileFarmGame {
   }
 
   drawDirtPaths(ctx, season) {
-    const borderCol = season.id === 'winter' ? '#b8c8d4' : '#d4ad72';
-    const innerCol = season.id === 'winter' ? '#d4dfe6' : '#e7ca98';
-    ctx.strokeStyle = borderCol;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 34;
-    ctx.beginPath();
-    // Main village avenue
-    ctx.moveTo(150, 275);
-    ctx.lineTo(955, 275);
-    // West avenue down to Galinheiro and Pasto das Vacas
-    ctx.moveTo(228, 275);
-    ctx.lineTo(228, 345);
-    ctx.moveTo(395, 275);
-    ctx.lineTo(395, 650);
-    ctx.lineTo(242, 650);
-    ctx.lineTo(242, 600);
-    // South road connecting Aprisco das Ovelhas and Curral dos Porcos
-    ctx.moveTo(395, 650);
-    ctx.lineTo(908, 650);
-    ctx.moveTo(580, 650);
-    ctx.lineTo(580, 695);
-    ctx.moveTo(908, 650);
-    ctx.lineTo(908, 695);
-    // Garden gate branch
-    ctx.moveTo(654, 275);
-    ctx.lineTo(654, 327);
-    // Pond pier branch
-    ctx.moveTo(955, 275);
-    ctx.lineTo(955, 440);
-    ctx.lineTo(1020, 440);
-    ctx.stroke();
+    const isWinter = season.id === 'winter';
+    const edgeGrass = isWinter ? '#9eb8c7' : season.id === 'autumn' ? '#9e7a34' : '#3f9937';
+    const dirtBase = isWinter ? '#c9d7e0' : '#d8a06e';
+    const pebbleCol = isWinter ? '#aebfcd' : '#be8352';
 
-    ctx.strokeStyle = innerCol;
-    ctx.lineWidth = 22;
-    ctx.stroke();
+    const drawRoadRect = (x, y, w, h) => {
+      // Dark grassy notched pixel border
+      ctx.fillStyle = edgeGrass;
+      ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
+      // Warm dirt fill
+      ctx.fillStyle = dirtBase;
+      ctx.fillRect(x, y, w, h);
+      // Pixel pebbles scattered deterministically along the road
+      ctx.fillStyle = pebbleCol;
+      for (let px = x + 6; px < x + w - 8; px += 22) {
+        for (let py = y + 5; py < y + h - 6; py += 16) {
+          if (((px * 7 + py * 13) % 5) === 0) {
+            ctx.fillRect(px, py, 6, 4);
+          } else if (((px * 3 + py * 11) % 7) === 0) {
+            ctx.fillRect(px + 4, py + 2, 4, 3);
+          }
+        }
+      }
+    };
+
+    // Main horizontal village avenue
+    drawRoadRect(136, 258, 836, 34);
+    // West avenue down to Galinheiro
+    drawRoadRect(212, 288, 32, 60);
+    // Central-west road down to south avenue
+    drawRoadRect(379, 288, 32, 378);
+    // Branch to Pasto das Vacas
+    drawRoadRect(226, 634, 160, 32);
+    drawRoadRect(226, 598, 32, 42);
+    // South avenue to Sheep & Pigs
+    drawRoadRect(380, 634, 544, 32);
+    drawRoadRect(564, 662, 32, 36);
+    drawRoadRect(892, 662, 32, 36);
+    // Garden gate branch
+    drawRoadRect(638, 288, 32, 44);
+    // Pond pier branch
+    drawRoadRect(939, 288, 32, 168);
+    drawRoadRect(966, 424, 58, 32);
+  }
+
+  drawStoneWall(ctx, x, y, width, gateOffset, gateW) {
+    const drawBlock = (bx, by) => {
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillRect(bx, by + 13, 22, 5);
+      ctx.fillStyle = '#3b251e';
+      ctx.fillRect(bx - 1, by - 1, 24, 16);
+      ctx.fillStyle = '#7c8999';
+      ctx.fillRect(bx, by, 22, 14);
+      ctx.fillStyle = '#a4b2c2';
+      ctx.fillRect(bx + 1, by + 1, 20, 6);
+      ctx.fillStyle = '#606d7d';
+      ctx.fillRect(bx + 4, by + 9, 5, 3);
+      ctx.fillRect(bx + 14, by + 6, 4, 3);
+    };
+    for (let bx = x; bx < x + width; bx += 24) {
+      if (bx > x + gateOffset - gateW / 2 && bx < x + gateOffset + gateW / 2) continue;
+      drawBlock(bx, y);
+    }
+  }
+
+  drawBerryBush(ctx, x, y, season) {
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.beginPath(); ctx.ellipse(x, y + 2, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2d4f28';
+    ctx.beginPath(); ctx.arc(x, y - 6, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = season.id === 'winter' ? '#cbe0eb' : season.id === 'autumn' ? '#b88635' : '#3fa34d';
+    ctx.beginPath(); ctx.arc(x, y - 7, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = season.id === 'winter' ? '#eef8fc' : season.id === 'autumn' ? '#d9a44c' : '#63c74d';
+    ctx.beginPath(); ctx.arc(x - 2, y - 10, 7, 0, Math.PI * 2); ctx.fill();
+    if (season.id !== 'winter') {
+      ctx.fillStyle = '#e63946';
+      ctx.fillRect(x - 6, y - 8, 3, 3);
+      ctx.fillRect(x + 3, y - 10, 3, 3);
+      ctx.fillRect(x + 1, y - 4, 3, 3);
+    }
+  }
+
+  drawTreeStump(ctx, x, y, season) {
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.beginPath(); ctx.ellipse(x, y + 3, 12, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3b251e';
+    ctx.fillRect(x - 10, y - 12, 20, 15);
+    ctx.fillStyle = '#8b5431';
+    ctx.fillRect(x - 8, y - 8, 16, 9);
+    ctx.fillStyle = '#6b3e22';
+    ctx.fillRect(x - 2, y - 6, 4, 7);
+    ctx.fillStyle = season.id === 'winter' ? '#edf6fa' : '#e6be8a';
+    ctx.fillRect(x - 8, y - 10, 16, 4);
+    ctx.fillStyle = '#c4925c';
+    ctx.fillRect(x - 4, y - 9, 8, 2);
   }
 
   drawWoodenFenceBox(ctx, x, y, w, h, gateX = null, gateW = 46) {
-    ctx.strokeStyle = 'rgba(0,0,0,0.16)';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(x, y + 3, w, h);
+    // Ground shadow under fence
+    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    ctx.fillRect(x, y + 4, w, 4);
+    ctx.fillRect(x, y + h + 4, w, 4);
 
     const drawRail = (x1, y1, x2, y2) => {
-      ctx.strokeStyle = '#6b4322';
-      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#3b251e';
+      ctx.lineWidth = 8;
       ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-      ctx.strokeStyle = '#b07b47';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#c47442';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.strokeStyle = '#eda972';
+      ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(x1, y1 - 1); ctx.lineTo(x2, y2 - 1); ctx.stroke();
     };
 
@@ -2129,12 +2241,12 @@ export class MobileFarmGame {
     drawRail(x + w, y, x + w, y + h);
 
     const drawPost = (px, py) => {
-      ctx.fillStyle = '#5c381c';
-      ctx.fillRect(Math.round(px - 4), Math.round(py - 9), 8, 15);
-      ctx.fillStyle = '#c4925c';
-      ctx.fillRect(Math.round(px - 3), Math.round(py - 8), 5, 11);
-      ctx.fillStyle = '#e3bc8c';
-      ctx.fillRect(Math.round(px - 3), Math.round(py - 9), 5, 3);
+      ctx.fillStyle = '#3b251e';
+      ctx.fillRect(Math.round(px - 5), Math.round(py - 11), 10, 18);
+      ctx.fillStyle = '#b8683a';
+      ctx.fillRect(Math.round(px - 3), Math.round(py - 9), 6, 14);
+      ctx.fillStyle = '#f2be8c';
+      ctx.fillRect(Math.round(px - 3), Math.round(py - 9), 6, 4);
     };
 
     for (let px = x; px <= x + w; px += 38) {
@@ -2292,66 +2404,74 @@ export class MobileFarmGame {
     const fy = f.y - 38;
     const fw = f.cols * f.spacingX + 18;
     const fh = 4 * f.spacingY + 18;
-    ctx.fillStyle = season.id === 'winter' ? 'rgba(182, 202, 214, 0.35)' : 'rgba(164, 122, 74, 0.24)';
-    ctx.beginPath();
-    ctx.roundRect(fx, fy, fw, fh, 12);
-    ctx.fill();
+    // Continuous Sunnyside-style tilled earth patch under the 4x4 plots!
+    ctx.fillStyle = season.id === 'winter' ? '#9eb8c7' : '#3f9937';
+    ctx.beginPath(); ctx.roundRect(fx + 6, fy + 6, fw - 12, fh - 12, 10); ctx.fill();
+    ctx.fillStyle = season.id === 'winter' ? '#c9d7e0' : '#d8a06e';
+    ctx.beginPath(); ctx.roundRect(fx + 9, fy + 9, fw - 18, fh - 18, 8); ctx.fill();
+
     this.drawWoodenFenceBox(ctx, fx, fy, fw, fh, fx + fw / 2, 52);
 
-    // Cute sign post beside gate
-    const sx = fx + fw / 2 + 38;
+    // Pixel-outlined wooden sign post beside garden gate
+    const sx = fx + fw / 2 + 40;
     const sy = fy - 4;
-    ctx.fillStyle = '#6b4322';
-    ctx.fillRect(sx - 2, sy - 10, 4, 14);
-    ctx.fillStyle = '#c4925c';
-    ctx.fillRect(sx - 10, sy - 18, 20, 10);
-    ctx.strokeStyle = '#6b4322';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(sx - 10, sy - 18, 20, 10);
-  }
-
-  drawWell(ctx, wx, wy, season) {
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.beginPath(); ctx.ellipse(wx, wy + 5, 19, 7, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#8b939c';
-    ctx.beginPath(); ctx.ellipse(wx, wy, 16, 10, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#adb5bd';
-    ctx.beginPath(); ctx.ellipse(wx, wy - 4, 15, 8, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#4ea8de';
-    ctx.beginPath(); ctx.ellipse(wx, wy - 4, 10, 5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#6b4322';
-    ctx.fillRect(wx - 13, wy - 28, 3, 24);
-    ctx.fillRect(wx + 10, wy - 28, 3, 24);
-    ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#b85d3b';
-    ctx.beginPath(); ctx.moveTo(wx - 18, wy - 24); ctx.lineTo(wx, wy - 38); ctx.lineTo(wx + 18, wy - 24); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#3b251e';
+    ctx.fillRect(sx - 3, sy - 10, 6, 15);
+    ctx.fillRect(sx - 12, sy - 20, 24, 13);
+    ctx.fillStyle = '#d49a6a';
+    ctx.fillRect(sx - 10, sy - 18, 20, 9);
+    ctx.fillStyle = '#8b5431';
+    ctx.fillRect(sx - 7, sy - 15, 14, 2);
+    ctx.fillRect(sx - 7, sy - 12, 10, 2);
   }
 
   drawPondWater(ctx) {
     const pond = ZONES.pond;
     if (!this.state.upgrades.pond) {
-      ctx.fillStyle = 'rgba(90, 175, 215, 0.35)';
-      ctx.beginPath(); ctx.ellipse(pond.x, pond.y, 46, 30, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(20, 133, 214, 0.38)';
+      ctx.beginPath(); ctx.ellipse(pond.x, pond.y, 48, 32, 0, 0, Math.PI * 2); ctx.fill();
       return;
     }
 
-    ctx.fillStyle = '#e5cb9a';
+    // Sunnyside-style grassy rim + earthy bank cliff + crisp blue water + white shoreline foam!
+    ctx.fillStyle = '#3f9937';
     ctx.beginPath(); ctx.ellipse(pond.x, pond.y, pond.rx + 12, pond.ry + 10, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#368fc0';
-    ctx.beginPath(); ctx.ellipse(pond.x, pond.y, pond.rx, pond.ry, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#5bbce6';
-    ctx.beginPath(); ctx.ellipse(pond.x, pond.y - 3, pond.rx - 14, pond.ry - 12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#b06c41';
+    ctx.beginPath(); ctx.ellipse(pond.x, pond.y + 4, pond.rx + 7, pond.ry + 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8f6ff';
+    ctx.beginPath(); ctx.ellipse(pond.x, pond.y + 6, pond.rx + 2, pond.ry + 1, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1485d6';
+    ctx.beginPath(); ctx.ellipse(pond.x, pond.y + 7, pond.rx - 2, pond.ry - 3, 0, 0, Math.PI * 2); ctx.fill();
 
-    ctx.fillStyle = 'rgba(255,255,255,0.42)';
-    const sx1 = pond.x - 24 + Math.sin(this.time * 2.1) * 10;
-    const sx2 = pond.x + 28 + Math.cos(this.time * 1.8) * 10;
+    // Deep water patches & animated shimmer
+    ctx.fillStyle = '#0f6cb8';
+    ctx.beginPath(); ctx.ellipse(pond.x - 16, pond.y + 12, 46, 20, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(pond.x + 34, pond.y - 10, 32, 14, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    const sx1 = pond.x - 28 + Math.sin(this.time * 2.1) * 10;
+    const sx2 = pond.x + 24 + Math.cos(this.time * 1.8) * 10;
     ctx.fillRect(Math.round(sx1), pond.y - 18, 22, 3);
-    ctx.fillRect(Math.round(sx2), pond.y + 24, 18, 3);
+    ctx.fillRect(Math.round(sx2), pond.y + 28, 18, 3);
 
-    ctx.fillStyle = '#7b502a';
-    ctx.fillRect(ZONES.pier.x - 28, ZONES.pier.y - 14, 56, 28);
-    ctx.fillStyle = '#b48050';
-    for (let px = ZONES.pier.x - 26; px < ZONES.pier.x + 24; px += 10) {
-      ctx.fillRect(px, ZONES.pier.y - 12, 8, 24);
+    // Sunnyside pixel-outlined wooden pier with posts
+    const px0 = ZONES.pier.x - 30;
+    const py0 = ZONES.pier.y - 16;
+    ctx.fillStyle = '#3b251e';
+    ctx.fillRect(px0 - 2, py0 - 2, 64, 36);
+    ctx.fillStyle = '#8b5431';
+    ctx.fillRect(px0, py0, 60, 32);
+    for (let px = px0 + 2; px < px0 + 58; px += 12) {
+      ctx.fillStyle = '#d49a6a';
+      ctx.fillRect(px, py0 + 2, 9, 28);
+      ctx.fillStyle = '#edc398';
+      ctx.fillRect(px, py0 + 2, 9, 5);
+    }
+    // Pier corner posts
+    for (const [cx, cy] of [[px0 + 2, py0 - 2], [px0 + 52, py0 - 2], [px0 + 2, py0 + 24], [px0 + 52, py0 + 24]]) {
+      ctx.fillStyle = '#3b251e'; ctx.fillRect(cx - 1, cy - 1, 9, 11);
+      ctx.fillStyle = '#c47442'; ctx.fillRect(cx, cy, 7, 9);
+      ctx.fillStyle = '#f2be8c'; ctx.fillRect(cx, cy, 7, 3);
     }
   }
 
@@ -2408,50 +2528,130 @@ export class MobileFarmGame {
     }
   }
 
-  drawCottage(ctx, cx, cy, night, season, someoneResting, hasSmoke) {
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.beginPath(); ctx.ellipse(cx, cy + 6, 36, 12, 0, 0, Math.PI * 2); ctx.fill();
+  drawWell(ctx, wx, wy, season) {
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.beginPath(); ctx.ellipse(wx, wy + 5, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3b251e';
+    ctx.beginPath(); ctx.ellipse(wx, wy, 18, 12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#7c8999';
+    ctx.beginPath(); ctx.ellipse(wx, wy - 1, 16, 10, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#a4b2c2';
+    ctx.beginPath(); ctx.ellipse(wx, wy - 5, 15, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1485d6';
+    ctx.beginPath(); ctx.ellipse(wx, wy - 5, 10, 5, 0, 0, Math.PI * 2); ctx.fill();
 
-    ctx.fillStyle = '#8b6f5c';
-    ctx.fillRect(cx + 14, cy - 64, 9, 20);
+    ctx.fillStyle = '#3b251e';
+    ctx.fillRect(wx - 15, wy - 31, 6, 26);
+    ctx.fillRect(wx + 9, wy - 31, 6, 26);
+    ctx.fillStyle = '#c47442';
+    ctx.fillRect(wx - 14, wy - 30, 4, 24);
+    ctx.fillRect(wx + 10, wy - 30, 4, 24);
+
+    ctx.fillStyle = '#3b251e';
+    ctx.beginPath(); ctx.moveTo(wx - 21, wy - 25); ctx.lineTo(wx, wy - 42); ctx.lineTo(wx + 21, wy - 25); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#0096d6';
+    ctx.beginPath(); ctx.moveTo(wx - 18, wy - 26); ctx.lineTo(wx, wy - 39); ctx.lineTo(wx + 18, wy - 26); ctx.closePath(); ctx.fill();
+  }
+
+  drawCottage(ctx, cx, cy, night, season, someoneResting, hasSmoke, roofStyle = 'blue') {
+    // Authentic Sunnyside World house: dark pixel outline, wooden plank walls, cream corner trim, tiled colored roof & stone chimney!
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath(); ctx.ellipse(cx, cy + 8, 42, 13, 0, 0, Math.PI * 2); ctx.fill();
+
+    const roofMain = season.id === 'winter' ? '#d8eef8' : roofStyle === 'blue' ? '#0096d6' : '#e63946';
+    const roofDark = season.id === 'winter' ? '#a9cbe0' : roofStyle === 'blue' ? '#006da8' : '#b82433';
+    const roofHi = season.id === 'winter' ? '#ffffff' : roofStyle === 'blue' ? '#4cc9f0' : '#ff6b78';
+
+    // Outer pixel border for walls
+    ctx.fillStyle = '#3b251e';
+    ctx.fillRect(cx - 34, cy - 38, 68, 44);
+    // Horizontal wooden planks
+    ctx.fillStyle = '#d99b66';
+    ctx.fillRect(cx - 32, cy - 36, 64, 40);
+    ctx.fillStyle = '#b87644';
+    for (let py = cy - 30; py < cy + 4; py += 7) {
+      ctx.fillRect(cx - 32, py, 64, 2);
+    }
+    // Cream corner pillars (Sunnyside World signature!)
+    ctx.fillStyle = '#f5dfc0';
+    ctx.fillRect(cx - 32, cy - 36, 5, 40);
+    ctx.fillRect(cx + 27, cy - 36, 5, 40);
+
+    // Door
+    ctx.fillStyle = '#3b251e';
+    ctx.fillRect(cx - 10, cy - 18, 20, 22);
+    ctx.fillStyle = roofStyle === 'blue' ? '#1c4d7a' : '#7b3e24';
+    ctx.fillRect(cx - 8, cy - 16, 16, 20);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(cx + 4, cy - 7, 3, 3);
+
+    // Glowing Window
+    ctx.fillStyle = '#3b251e';
+    ctx.fillRect(cx + 12, cy - 26, 13, 13);
+    ctx.fillStyle = night > 0.3 || someoneResting ? '#ffe066' : '#66d2ff';
+    ctx.fillRect(cx + 14, cy - 24, 9, 9);
+    ctx.fillStyle = '#3b251e';
+    ctx.fillRect(cx + 18, cy - 24, 1, 9);
+    ctx.fillRect(cx + 14, cy - 20, 9, 1);
+
+    // Tiled Roof with cream ridge & dark pixel outline
+    ctx.fillStyle = '#3b251e';
+    ctx.fillRect(cx - 38, cy - 66, 76, 32);
+    ctx.fillStyle = roofMain;
+    ctx.fillRect(cx - 36, cy - 64, 72, 28);
+    // Shingle rows
+    ctx.fillStyle = roofDark;
+    for (let ry = cy - 56; ry < cy - 36; ry += 7) {
+      ctx.fillRect(cx - 36, ry, 72, 2);
+    }
+    // Bright top ridge + side trim
+    ctx.fillStyle = roofHi;
+    ctx.fillRect(cx - 34, cy - 63, 68, 6);
+    ctx.fillStyle = '#f5dfc0';
+    ctx.fillRect(cx - 36, cy - 64, 4, 28);
+    ctx.fillRect(cx + 32, cy - 64, 4, 28);
+    ctx.fillRect(cx - 36, cy - 38, 72, 3);
+
+    // Stone Chimney + animated smoke
+    ctx.fillStyle = '#3b251e';
+    ctx.fillRect(cx + 14, cy - 74, 14, 16);
+    ctx.fillStyle = '#8d99ae';
+    ctx.fillRect(cx + 16, cy - 72, 10, 12);
+    ctx.fillStyle = '#edf2f4';
+    ctx.fillRect(cx + 15, cy - 73, 12, 4);
     if (hasSmoke || someoneResting) {
-      drawStripFrame(ctx, assets.get('smoke'), this.time * 9, 30, cx + 19, cy - 60, 1.4, false);
+      drawStripFrame(ctx, assets.get('smoke'), this.time * 9, 30, cx + 21, cy - 70, 1.4, false);
     }
 
-    ctx.fillStyle = '#ecd7b0';
-    ctx.fillRect(cx - 28, cy - 42, 56, 44);
-    ctx.fillStyle = '#c8a878';
-    ctx.fillRect(cx - 28, cy - 42, 7, 44);
-    ctx.fillStyle = '#7b4f2e';
-    ctx.fillRect(cx - 7, cy - 20, 14, 22);
-    ctx.fillStyle = night > 0.3 || someoneResting ? '#ffd166' : '#7ec8e3';
-    ctx.fillRect(cx + 11, cy - 30, 10, 10);
-    ctx.strokeStyle = '#6b4322';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(cx + 11, cy - 30, 10, 10);
-
-    ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#c44d3c';
-    ctx.beginPath(); ctx.moveTo(cx - 34, cy - 40); ctx.lineTo(cx, cy - 64); ctx.lineTo(cx + 34, cy - 40); ctx.closePath(); ctx.fill();
-
-    // Gentle floating Zzz when farmers are sleeping inside at night
     if (someoneResting) {
       const bob = Math.sin(this.time * 3) * 4;
       ctx.font = 'bold 12px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fff9d6';
-      ctx.fillText('💤', Math.round(cx - 12), Math.round(cy - 68 + bob));
+      ctx.fillText('💤', Math.round(cx - 12), Math.round(cy - 76 + bob));
     }
   }
 
   drawWindmill(ctx, mx, my, season) {
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.beginPath(); ctx.ellipse(mx, my + 6, 24, 9, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#d9c5a0'; ctx.fillRect(mx - 15, my - 60, 30, 62);
-    ctx.fillStyle = '#b99d73'; ctx.fillRect(mx - 15, my - 60, 6, 62);
-    ctx.fillStyle = '#7b5539'; ctx.fillRect(mx - 6, my - 20, 12, 22);
-    ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#c44d3c';
-    ctx.beginPath(); ctx.moveTo(mx - 20, my - 58); ctx.lineTo(mx, my - 76); ctx.lineTo(mx + 20, my - 58); ctx.closePath(); ctx.fill();
-    drawStripFrame(ctx, assets.get('windmill'), this.time * (this.isRaining ? 9 : 6), 9, mx, my - 12, 1.0, false);
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath(); ctx.ellipse(mx, my + 8, 26, 9, 0, 0, Math.PI * 2); ctx.fill();
+    // Outlined wooden tower
+    ctx.fillStyle = '#3b251e'; ctx.fillRect(mx - 19, my - 64, 38, 68);
+    ctx.fillStyle = '#d99b66'; ctx.fillRect(mx - 17, my - 62, 34, 64);
+    ctx.fillStyle = '#f5dfc0';
+    ctx.fillRect(mx - 17, my - 62, 4, 64);
+    ctx.fillRect(mx + 13, my - 62, 4, 64);
+    ctx.fillStyle = '#b87644';
+    for (let py = my - 54; py < my; py += 8) ctx.fillRect(mx - 13, py, 26, 2);
+    // Door
+    ctx.fillStyle = '#3b251e'; ctx.fillRect(mx - 7, my - 20, 14, 22);
+    ctx.fillStyle = '#6b3e22'; ctx.fillRect(mx - 5, my - 18, 10, 20);
+    // Orange tiled Sunnyside roof
+    ctx.fillStyle = '#3b251e';
+    ctx.beginPath(); ctx.moveTo(mx - 23, my - 58); ctx.lineTo(mx, my - 80); ctx.lineTo(mx + 23, my - 58); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = season.id === 'winter' ? '#e8f4fa' : '#f48c06';
+    ctx.beginPath(); ctx.moveTo(mx - 20, my - 60); ctx.lineTo(mx, my - 77); ctx.lineTo(mx + 20, my - 60); ctx.closePath(); ctx.fill();
+    drawStripFrame(ctx, assets.get('windmill'), this.time * (this.isRaining ? 9 : 6), 9, mx, my - 12, 1.02, false);
   }
 
   drawCampfire(ctx, fx, fy, _night, _season) {
