@@ -115,8 +115,8 @@ const BERRY_BUSHES = [
   { x: 472, y: 175 },
   { x: 762, y: 225 },
   { x: 938, y: 215 },
-  { x: 378, y: 515 },
-  { x: 742, y: 560 },
+  { x: 368, y: 515 },
+  { x: 855, y: 535 },
   { x: 1110, y: 615 },
   { x: 365, y: 845 }
 ];
@@ -136,6 +136,31 @@ const MEADOW_FLOWERS = Array.from({ length: 44 }, (_, i) => ({
   y: 110 + ((i * 139) % (WORLD_H - 190)),
   kind: i % 3
 }));
+
+// Precomputed 2D tile grid (32px tiles, 45x31) for seamless 90-degree autotiled dirt roads & garden!
+const GRID_COLS = Math.ceil(WORLD_W / 32);
+const GRID_ROWS = Math.ceil(WORLD_H / 32);
+const DIRT_GRID = Array.from({ length: GRID_ROWS }, () => new Uint8Array(GRID_COLS));
+function markDirtRect(c0, r0, w, h) {
+  for (let r = r0; r < r0 + h; r++) {
+    for (let c = c0; c < c0 + w; c++) {
+      if (r >= 0 && r < GRID_ROWS && c >= 0 && c < GRID_COLS) DIRT_GRID[r][c] = 1;
+    }
+  }
+}
+markDirtRect(4, 8, 27, 2);   // Main east-west village road
+markDirtRect(7, 10, 2, 1);   // Spur to Galinheiro gate
+markDirtRect(12, 10, 2, 12); // West-center north-south avenue
+markDirtRect(7, 18, 5, 2);   // Spur to Pasto das Vacas gate
+markDirtRect(12, 20, 17, 2); // South avenue to Ovelhas & Porcos
+markDirtRect(29, 10, 2, 5);  // East path down toward Pond
+markDirtRect(31, 13, 1, 2);  // Short pier approach
+markDirtRect(16, 10, 9, 8);  // 4x4 Garden earth patch
+
+function isDirtTile(c, r) {
+  if (r < 0 || r >= GRID_ROWS || c < 0 || c >= GRID_COLS) return false;
+  return DIRT_GRID[r][c] === 1;
+}
 
 export class MobileFarmGame {
   constructor(canvas, state, callbacks = {}) {
@@ -1880,43 +1905,76 @@ export class MobileFarmGame {
     ctx.translate(-Math.round(this.camX), -Math.round(this.camY));
     ctx.imageSmoothingEnabled = false;
 
-    // 1. Official 16px Sunnyside World checkerboard meadow tiles (32px on screen)
+    // 1. Official 16px Sunnyside World seasonal tilemap (grass + seamless autotiled dirt roads & garden!)
     const tile = 32;
     const startCol = Math.max(0, Math.floor(this.camX / tile));
-    const endCol = Math.min(Math.ceil(WORLD_W / tile), Math.ceil((this.camX + this.viewW / this.zoom) / tile) + 1);
+    const endCol = Math.min(GRID_COLS, Math.ceil((this.camX + this.viewW / this.zoom) / tile) + 1);
     const startRow = Math.max(0, Math.floor(this.camY / tile));
-    const endRow = Math.min(Math.ceil(WORLD_H / tile), Math.ceil((this.camY + this.viewH / this.zoom) / tile) + 1);
+    const endRow = Math.min(GRID_ROWS, Math.ceil((this.camY + this.viewH / this.zoom) / tile) + 1);
 
-    const ts = assets.get('tileset');
+    const seasonalTs = this.getSeasonalTileset(season.id);
+    const dirtPebbles = [[9, 7], [10, 7], [11, 7], [9, 8], [10, 8]];
+
     for (let r = startRow; r < endRow; r++) {
       for (let c = startCol; c < endCol; c++) {
-        if (ts && season.id !== 'winter' && season.id !== 'autumn') {
-          const hash = (c * 31 + r * 17) % 19;
-          if (hash === 0) this.drawTile(ctx, 1, 2, c * tile, r * tile);
-          else if (hash === 7) this.drawTile(ctx, 4, 2, c * tile, r * tile);
-          else this.drawTile(ctx, (r + c) % 2 === 0 ? 1 : 2, 1, c * tile, r * tile);
+        const dx = c * tile;
+        const dy = r * tile;
+        if (!seasonalTs) {
+          ctx.fillStyle = isDirtTile(c, r) ? (season.id === 'winter' ? '#c9d7e0' : '#d8a06e') : ((r + c) % 2 === 0 ? meadowA : meadowB);
+          ctx.fillRect(dx, dy, tile, tile);
+          continue;
+        }
+
+        if (isDirtTile(c, r)) {
+          // Base dirt tile: ~78% clean plain dirt, ~22% subtle pebbles
+          const hash = (c * 37 + r * 73) % 23;
+          if (hash < 5) {
+            const pick = dirtPebbles[hash];
+            this.drawTile(ctx, pick[0], pick[1], dx, dy, 1, 1, 2, seasonalTs);
+          } else {
+            this.drawTile(ctx, 3, 1, dx, dy, 1, 1, 2, seasonalTs);
+          }
+
+          // Official 90-degree Sunnyside grass-overhang edge & inner-corner overlays!
+          const gN = !isDirtTile(c, r - 1);
+          const gS = !isDirtTile(c, r + 1);
+          const gW = !isDirtTile(c - 1, r);
+          const gE = !isDirtTile(c + 1, r);
+
+          if (gN) this.drawTile(ctx, 5, 8, dx, dy, 1, 1, 2, seasonalTs);
+          if (gS) this.drawTile(ctx, 4, 7, dx, dy, 1, 1, 2, seasonalTs);
+          if (gW) this.drawTile(ctx, 3, 8, dx, dy, 1, 1, 2, seasonalTs);
+          if (gE) this.drawTile(ctx, 6, 7, dx, dy, 1, 1, 2, seasonalTs);
+
+          if (!gN && !gW && !isDirtTile(c - 1, r - 1)) this.drawTile(ctx, 7, 8, dx, dy, 1, 1, 2, seasonalTs);
+          if (!gN && !gE && !isDirtTile(c + 1, r - 1)) this.drawTile(ctx, 6, 8, dx, dy, 1, 1, 2, seasonalTs);
+          if (!gS && !gW && !isDirtTile(c - 1, r + 1)) this.drawTile(ctx, 4, 8, dx, dy, 1, 1, 2, seasonalTs);
+          if (!gS && !gE && !isDirtTile(c + 1, r + 1)) this.drawTile(ctx, 8, 7, dx, dy, 1, 1, 2, seasonalTs);
         } else {
-          ctx.fillStyle = (r + c) % 2 === 0 ? meadowA : meadowB;
-          ctx.fillRect(c * tile, r * tile, tile, tile);
+          // Seasonal checkerboard grass + occasional tufted grass
+          const hash = (c * 31 + r * 17) % 19;
+          if (hash === 0) this.drawTile(ctx, 1, 2, dx, dy, 1, 1, 2, seasonalTs);
+          else if (hash === 7) this.drawTile(ctx, 4, 2, dx, dy, 1, 1, 2, seasonalTs);
+          else this.drawTile(ctx, (r + c) % 2 === 0 ? 1 : 2, 1, dx, dy, 1, 1, 2, seasonalTs);
         }
       }
     }
 
-    // Official daisies & grass details from tileset
+    // Official daisies & grass details (skip dirt roads, garden, and pond!)
+    const pond = ZONES.pond;
     for (const fl of MEADOW_FLOWERS) {
       if (season.id === 'winter') continue;
-      if (ts) {
-        if (fl.kind === 0) this.drawTile(ctx, 31, 3, fl.x, fl.y, 1, 1, 1.7);
-        else if (fl.kind === 1) this.drawTile(ctx, 33, 3, fl.x, fl.y, 1, 1, 1.7);
-        else this.drawTile(ctx, 34, 3, fl.x, fl.y, 1, 1, 1.7);
+      if (isDirtTile(Math.floor(fl.x / 32), Math.floor(fl.y / 32))) continue;
+      if (Math.abs(fl.x - pond.x) < 145 && Math.abs(fl.y - pond.y) < 115) continue;
+      if (seasonalTs) {
+        if (fl.kind === 0) this.drawTile(ctx, 31, 3, fl.x, fl.y, 1, 1, 1.7, seasonalTs);
+        else if (fl.kind === 1) this.drawTile(ctx, 33, 3, fl.x, fl.y, 1, 1, 1.7, seasonalTs);
+        else this.drawTile(ctx, 34, 3, fl.x, fl.y, 1, 1, 1.7, seasonalTs);
       }
     }
 
     // Decorative official stone wall along the north village edge
     this.drawStoneWall(ctx, 192, 128, 576, 288, 64);
-
-    // 2. Dirt roads connecting all sectors
-    this.drawDirtPaths(ctx, season);
 
     // 3. Dedicated Animal Sectors (seasonal grounds + fences + mud/hay details)
     this.drawAnimalSectorsGround(ctx, season);
@@ -1925,7 +1983,7 @@ export class MobileFarmGame {
     this.drawFieldBorder(ctx, season);
 
     // 5. Pond water
-    this.drawPondWater(ctx);
+    this.drawPondWater(ctx, season);
 
     // 6. Plots
     this.drawPlots(ctx);
@@ -2153,8 +2211,69 @@ export class MobileFarmGame {
     }
   }
 
-  drawTile(ctx, col, row, dx, dy, wTiles = 1, hTiles = 1, scale = 2) {
-    const ts = assets.get('tileset');
+  getSeasonalTileset(seasonId) {
+    const base = assets.get('tileset');
+    if (!base) return null;
+    if (seasonId === 'spring') return base;
+
+    if (!this.seasonalTilesets) this.seasonalTilesets = {};
+    if (this.seasonalTilesets[seasonId]) return this.seasonalTilesets[seasonId];
+
+    const off = document.createElement('canvas');
+    off.width = base.width;
+    off.height = base.height;
+    const octx = off.getContext('2d');
+    octx.drawImage(base, 0, 0);
+
+    try {
+      const imgData = octx.getImageData(0, 0, off.width, off.height);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const a = d[i + 3];
+        if (a === 0) continue;
+        const r = d[i];
+        const g = d[i + 1];
+        const b = d[i + 2];
+
+        const isGreen = g > r + 10 && g > b + 10;
+        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+
+        if (seasonId === 'summer') {
+          if (isGreen) {
+            d[i] = Math.min(255, Math.round(r * 1.14 + 12));
+            d[i + 1] = Math.min(255, Math.round(g * 1.05 + 6));
+            d[i + 2] = Math.max(0, Math.round(b * 0.78));
+          }
+        } else if (seasonId === 'autumn') {
+          if (isGreen) {
+            d[i] = Math.min(255, Math.round(lum * 232 + 24));
+            d[i + 1] = Math.min(255, Math.round(lum * 172 + 16));
+            d[i + 2] = Math.min(255, Math.round(lum * 68 + 8));
+          }
+        } else if (seasonId === 'winter') {
+          if (isGreen) {
+            d[i] = Math.min(255, Math.round(168 + lum * 86));
+            d[i + 1] = Math.min(255, Math.round(188 + lum * 68));
+            d[i + 2] = Math.min(255, Math.round(206 + lum * 52));
+          } else if (r > 165 && g > 110 && b < 135 && r > g && g > b) {
+            // Soften warm tan dirt into frosty winter earth
+            d[i] = Math.min(255, Math.round(r * 0.78 + 42));
+            d[i + 1] = Math.min(255, Math.round(g * 0.88 + 42));
+            d[i + 2] = Math.min(255, Math.round(b * 1.05 + 62));
+          }
+        }
+      }
+      octx.putImageData(imgData, 0, 0);
+    } catch {
+      return base;
+    }
+
+    this.seasonalTilesets[seasonId] = off;
+    return off;
+  }
+
+  drawTile(ctx, col, row, dx, dy, wTiles = 1, hTiles = 1, scale = 2, customSheet = null) {
+    const ts = customSheet || assets.get('tileset');
     if (!ts) return;
     ctx.drawImage(
       ts,
@@ -2268,16 +2387,11 @@ export class MobileFarmGame {
   }
 
   drawBerryBush(ctx, x, y, season) {
-    const ts = assets.get('tileset');
-    if (ts && season.id !== 'winter') {
+    const ts = this.getSeasonalTileset(season.id);
+    if (ts) {
       const row = (x + y) % 2 === 0 ? 3 : 5;
-      this.drawTile(ctx, 49, row, x - 24, y - 36, 2, 2, 1.5);
-      return;
+      this.drawTile(ctx, 49, row, x - 24, y - 36, 2, 2, 1.5, ts);
     }
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.beginPath(); ctx.ellipse(x, y + 2, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#cbe0eb';
-    ctx.beginPath(); ctx.arc(x, y - 7, 11, 0, Math.PI * 2); ctx.fill();
   }
 
   drawTreeStump(ctx, x, y, _season) {
@@ -2439,25 +2553,28 @@ export class MobileFarmGame {
     ctx.fillRect(x - 2, y - 23, 4, 5);
   }
 
-  drawFieldBorder(ctx, season) {
+  drawFieldBorder(ctx, _season) {
     const f = ZONES.fieldOrigin;
     const fx = f.x - 42;
     const fy = f.y - 38;
     const fw = f.cols * f.spacingX + 18;
     const fh = 4 * f.spacingY + 18;
-    // Continuous official Sunnyside dirt patch under the 4x4 garden!
-    this.drawDirtTilePatch(ctx, fx + 4, fy + 4, 9, 8, season);
+    // Garden dirt is already rendered seamlessly via DIRT_GRID autotiler; draw wooden fence around it!
     this.drawWoodenFenceBox(ctx, fx, fy, fw, fh, fx + fw / 2, 52);
   }
 
-  drawPondWater(ctx) {
+  drawPondWater(ctx, season) {
     const pond = ZONES.pond;
-    const ts = assets.get('tileset');
+    const ts = this.getSeasonalTileset(season ? season.id : 'spring');
     const building = this.getConstruction('pond');
 
     if (!this.state.upgrades.pond) {
       if (ts) {
-        this.drawTile(ctx, 11, 18, pond.x - 32, pond.y - 32, 2, 2, 2);
+        this.drawTile(ctx, 11, 18, pond.x - 32, pond.y - 32, 2, 2, 2, ts);
+        this.drawTile(ctx, 5, 8, pond.x - 32, pond.y - 32, 1, 1, 2, ts);
+        this.drawTile(ctx, 5, 8, pond.x, pond.y - 32, 1, 1, 2, ts);
+        this.drawTile(ctx, 4, 7, pond.x - 32, pond.y, 1, 1, 2, ts);
+        this.drawTile(ctx, 4, 7, pond.x, pond.y, 1, 1, 2, ts);
       }
       return;
     }
@@ -2465,12 +2582,14 @@ export class MobileFarmGame {
     ctx.save();
     if (building) ctx.globalAlpha = 0.55;
 
-    // Authentic Sunnyside World tiled lake (8x6 tiles = 256x192px) with cliff bank, white foam & official wooden pier!
+    // Authentic Sunnyside World tiled lake (8x6 tiles = 256x192px) with seasonal grassy overhang edges,
+    // earthy north bank, animated water sparkles & official wooden pier!
     const cols = 8;
     const rows = 6;
     const T = 32;
-    const lx = Math.round(pond.x - (cols * T) / 2);
-    const ly = Math.round(pond.y - (rows * T) / 2);
+    const lx = 1024;
+    const ly = 352;
+    const isWinter = season && season.id === 'winter';
 
     if (ts) {
       for (let r = 0; r < rows; r++) {
@@ -2479,26 +2598,43 @@ export class MobileFarmGame {
           const dy = ly + r * T;
           const wc = 11 + (c % 4);
           const wr = 18 + (r % 4);
-          this.drawTile(ctx, wc, wr, dx, dy);
+          this.drawTile(ctx, wc, wr, dx, dy, 1, 1, 2, ts);
         }
       }
-      // Sunnyside pixel-art top earth cliff + grass lip + white water foam
-      ctx.fillStyle = '#3f9937';
-      ctx.fillRect(lx - 4, ly - 8, cols * T + 8, 8);
-      ctx.fillStyle = '#b06c41';
-      ctx.fillRect(lx, ly, cols * T, 14);
-      ctx.fillStyle = '#8b4e2b';
-      ctx.fillRect(lx, ly + 10, cols * T, 4);
-      ctx.fillStyle = '#e8f6ff';
-      ctx.fillRect(lx, ly + 14, cols * T, 4);
-      // Left, Right & Bottom grass borders
-      ctx.fillStyle = '#3f9937';
-      ctx.fillRect(lx - 4, ly, 6, rows * T + 4);
-      ctx.fillRect(lx + cols * T - 2, ly, 6, rows * T + 4);
-      ctx.fillRect(lx - 4, ly + rows * T - 2, cols * T + 8, 6);
+
+      // Earthy cliff wall on the north shoreline + animated white foam
+      ctx.fillStyle = isWinter ? '#9fb3c2' : '#b06c41';
+      ctx.fillRect(lx + 4, ly + 4, cols * T - 8, 12);
+      ctx.fillStyle = isWinter ? '#7d93a3' : '#8b4e2b';
+      ctx.fillRect(lx + 4, ly + 13, cols * T - 8, 3);
+      const foamWave = Math.sin(this.time * 3) * 1.5;
+      ctx.fillStyle = 'rgba(235, 249, 255, 0.85)';
+      ctx.fillRect(lx + 8, ly + 16 + foamWave * 0.5, cols * T - 16, 3);
+
+      // Subtle animated water sparkle glints from tileset (11..14, 22)
+      const glintFrame = Math.floor(this.time * 4) % 4;
+      this.drawTile(ctx, 11 + glintFrame, 22, lx + 56, ly + 52, 1, 1, 1.5, ts);
+      this.drawTile(ctx, 11 + ((glintFrame + 2) % 4), 22, lx + 178, ly + 118, 1, 1, 1.5, ts);
+
+      if (isWinter) {
+        // Cozy frosted ice sheen along pond rim in winter
+        ctx.strokeStyle = 'rgba(225, 244, 255, 0.48)';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(lx + 6, ly + 18, cols * T - 12, rows * T - 24);
+      }
+
+      // Seasonal notched grass-overhang edges around all 4 sides of the lake!
+      for (let c = 0; c < cols; c++) {
+        this.drawTile(ctx, 5, 8, lx + c * T, ly, 1, 1, 2, ts);
+        this.drawTile(ctx, 4, 7, lx + c * T, ly + (rows - 1) * T, 1, 1, 2, ts);
+      }
+      for (let r = 0; r < rows; r++) {
+        this.drawTile(ctx, 3, 8, lx, ly + r * T, 1, 1, 2, ts);
+        this.drawTile(ctx, 6, 7, lx + (cols - 1) * T, ly + r * T, 1, 1, 2, ts);
+      }
 
       // Official wooden bridge/pier from tileset (39..41, 5..6)
-      this.drawTile(ctx, 39, 5, ZONES.pier.x - 36, ZONES.pier.y - 26, 3, 2, 1.8);
+      this.drawTile(ctx, 39, 5, ZONES.pier.x - 36, ZONES.pier.y - 26, 3, 2, 1.8, ts);
     }
     ctx.restore();
   }
