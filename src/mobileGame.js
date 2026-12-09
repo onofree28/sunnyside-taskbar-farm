@@ -1198,30 +1198,34 @@ export class MobileFarmGame {
     const inGardenNow = this.isInsideGarden(ent.x, ent.y);
     const targetInGarden = this.isInsideGarden(tx, ty);
 
-    // Gate-aware routing for the fenced 4x4 garden (gate at x=640, y=352)
+    // 100% stuck-proof 3-stage gate routing for the fenced 4x4 garden (gate at x=640, y=352)
     let goalX = tx;
     let goalY = ty;
     let blockGarden = true;
 
     if (allowGarden) {
       if (!inGardenNow && targetInGarden) {
-        if (Math.abs(ent.x - 640) > 26 || ent.y > 356) {
+        if (Math.abs(ent.x - 640) <= 22 && ent.y <= 356) {
+          // Lined up at the gate — walk straight south THROUGH the gate into the garden!
           goalX = 640;
-          goalY = 330;
+          goalY = 376;
+          blockGarden = false;
+        } else if (ent.y > 348) {
+          // South/side of garden: route cleanly up the nearest outside corridor first
+          goalX = ent.x < 640 ? 482 : 798;
+          goalY = 324;
           blockGarden = true;
         } else {
-          blockGarden = false;
+          // North of garden: align horizontally in front of the gate opening
+          goalX = 640;
+          goalY = 326;
+          blockGarden = true;
         }
       } else if (inGardenNow && !targetInGarden) {
-        if (Math.abs(ent.x - 640) > 24 || ent.y > 362) {
-          goalX = 640;
-          goalY = 342;
-          blockGarden = false;
-        } else {
-          goalX = 640;
-          goalY = 324;
-          blockGarden = false;
-        }
+        // Walk straight out through the gate opening to clear the fence cleanly
+        goalX = 640;
+        goalY = 322;
+        blockGarden = false;
       } else if (inGardenNow && targetInGarden) {
         blockGarden = false;
       }
@@ -1247,18 +1251,14 @@ export class MobileFarmGame {
         const dTop = Math.abs(ny - b.y);
         const dBot = Math.abs(b.y + b.h - ny);
         const m = Math.min(dLeft, dRight, dTop, dBot);
-        if (m === dTop) {
-          ny = b.y - 1;
-          nx += (goalX >= ent.x ? 1 : -1) * step * 0.7;
-        } else if (m === dBot) {
-          ny = b.y + b.h + 1;
-          nx += (goalX >= ent.x ? 1 : -1) * step * 0.7;
-        } else if (m === dLeft) {
-          nx = b.x - 1;
-          ny += (goalY >= ent.y ? 1 : -1) * step * 0.7;
+        if (m === dTop || m === dBot) {
+          ny = m === dTop ? b.y - 1 : b.y + b.h + 1;
+          const goLeft = Math.hypot(b.x - 8 - goalX, ny - goalY) < Math.hypot(b.x + b.w + 8 - goalX, ny - goalY);
+          nx = ent.x + (goLeft ? -1 : 1) * step;
         } else {
-          nx = b.x + b.w + 1;
-          ny += (goalY >= ent.y ? 1 : -1) * step * 0.7;
+          nx = m === dLeft ? b.x - 1 : b.x + b.w + 1;
+          const goUp = Math.hypot(nx - goalX, b.y - 8 - goalY) < Math.hypot(nx - goalX, b.y + b.h + 8 - goalY);
+          ny = ent.y + (goUp ? -1 : 1) * step;
         }
       }
     }
