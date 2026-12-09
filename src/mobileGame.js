@@ -2852,8 +2852,12 @@ export class MobileFarmGame {
     if (carryingCrop) {
       const icon = assets.get(`crop_${carryingCrop}_5`);
       if (icon) {
-        const s = 1.9;
-        ctx.drawImage(icon, Math.round(x - (icon.width * s) / 2), Math.round(y - 34 + Math.sin(this.time * 10) * 1.5), Math.round(icon.width * s), Math.round(icon.height * s));
+        const s = 0.72 * scale;
+        const iw = Math.round(icon.width * s);
+        const ih = Math.round(icon.height * s);
+        const crateCenterY = y - 21.5 * scale;
+        const bob = Math.sin(animTime * cfg.fps * 0.8) * 1.2;
+        ctx.drawImage(icon, Math.round(x - iw / 2), Math.round(crateCenterY - ih / 2 + bob), iw, ih);
       }
     }
     if (expression) {
